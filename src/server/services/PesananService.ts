@@ -243,15 +243,29 @@ export class PesananService {
       throw new OtorisasiError("ERR-ACC-01", "Anda tidak memiliki izin untuk mengakses pesanan ini");
     }
 
-    const itemsMapped = pesanan.DetailPesanan.map((d) => ({
-      idVarian: d.Id_Varian,
-      namaProduk: d.VarianProduk.Produk.Nama_Produk,
-      jumlah: d.Jumlah_Pesanan,
-      kuantitas: d.Jumlah_Pesanan,
-      harga: Number(d.Harga_Satuan),
-      hargaSatuan: Number(d.Harga_Satuan),
-      subtotal: Number(d.Jumlah_Pesanan) * Number(d.Harga_Satuan),
-    }));
+    const transaksiTerakhir = pesanan.Penjualan[0];
+    const transaksiSelesai =
+      transaksiTerakhir?.Status_Penjualan === 'Lunas' ? transaksiTerakhir : undefined;
+    const itemsMapped = transaksiSelesai
+      ? transaksiSelesai.DetailPenjualan.map((d) => ({
+          idVarian: d.Id_Varian,
+          namaProduk: d.VarianProduk.Produk.Nama_Produk,
+          jumlah: d.Jumlah_Item,
+          kuantitas: d.Jumlah_Item,
+          harga: Number(d.Harga_Satuan),
+          hargaSatuan: Number(d.Harga_Satuan),
+          subtotal: Number(d.Jumlah_Item) * Number(d.Harga_Satuan) - Number(d.Diskon_Item || 0),
+        }))
+      : pesanan.DetailPesanan.map((d) => ({
+          idVarian: d.Id_Varian,
+          namaProduk: d.VarianProduk.Produk.Nama_Produk,
+          jumlah: d.Jumlah_Pesanan,
+          kuantitas: d.Jumlah_Pesanan,
+          harga: Number(d.Harga_Satuan),
+          hargaSatuan: Number(d.Harga_Satuan),
+          subtotal: Number(d.Jumlah_Pesanan) * Number(d.Harga_Satuan),
+        }));
+    const totalPesanan = Number(transaksiSelesai?.Subtotal ?? pesanan.Total_Pesanan);
 
     const barisItem = itemsMapped
       .map(
@@ -263,7 +277,7 @@ export class PesananService {
     const pesanWa =
       `Halo Roti Sahabat, saya ingin memesan (No. Pesanan #${pesanan.Kode_Pesanan}):\n` +
       `${barisItem}\n` +
-      `Estimasi total: Rp ${Number(pesanan.Total_Pesanan).toLocaleString('id-ID')}\n` +
+      `Estimasi total: Rp ${totalPesanan.toLocaleString('id-ID')}\n` +
       `Mohon konfirmasi ketersediaan dan pembayaran. Terima kasih.`;
 
     const noWaToko = process.env.TOKO_WHATSAPP || '6285799402313';
@@ -284,8 +298,8 @@ export class PesananService {
       tanggalPesanan: pesanan.Tanggal_Pesanan,
       status: pesanan.Status_Pesanan,
       jenisPesanan: pesanan.Alamat || Number(pesanan.Biaya_Pengiriman) > 0 ? 'Kirim' : 'Ambil di toko',
-      totalPesanan: Number(pesanan.Total_Pesanan),
-      totalEstimasi: Number(pesanan.Total_Pesanan),
+      totalPesanan,
+      totalEstimasi: totalPesanan,
       biayaPengiriman: Number(pesanan.Biaya_Pengiriman),
       namaPenerima,
       teleponPenerima,
@@ -387,27 +401,41 @@ export class PesananService {
   async daftarPesananPengguna(idPengguna: number) {
     await lepaskanReservasiKedaluwarsa();
     const list = await this.pesananRepo.daftarBerdasarkanPengguna(idPengguna);
-    return list.map((p) => ({
-      idPesanan: p.Id_Pesanan,
-      kodePesanan: p.Kode_Pesanan,
-      nomorPesanan: p.Kode_Pesanan,
-      tanggalPesanan: p.Tanggal_Pesanan,
-      status: p.Status_Pesanan,
-      totalPesanan: Number(p.Total_Pesanan),
-      jenisPesanan: p.Alamat || Number(p.Biaya_Pengiriman) > 0 ? 'Kirim' : 'Ambil di toko',
-      namaPenerima: p.Nama_Penerima,
-      alamat: p.Alamat,
-      kota: p.Kota_Pengiriman,
-      catatan: p.Catatan_Pesanan,
-      nomorResi: p.Pengiriman?.[0]?.Nomor_Resi ?? null,
-      statusPengiriman: p.Pengiriman?.[0]?.Status_Pengiriman ?? null,
-      items: p.DetailPesanan.map((d) => ({
-        idVarian: d.Id_Varian,
-        namaProduk: d.VarianProduk.Produk.Nama_Produk,
-        kuantitas: d.Jumlah_Pesanan,
-        hargaSatuan: Number(d.Harga_Satuan),
-        subtotal: Number(d.Jumlah_Pesanan) * Number(d.Harga_Satuan),
-      })),
-    }));
+    return list.map((p) => {
+      const transaksiTerakhir = p.Penjualan[0];
+      const transaksiSelesai =
+        transaksiTerakhir?.Status_Penjualan === 'Lunas' ? transaksiTerakhir : undefined;
+      return {
+        idPesanan: p.Id_Pesanan,
+        kodePesanan: p.Kode_Pesanan,
+        nomorPesanan: p.Kode_Pesanan,
+        tanggalPesanan: p.Tanggal_Pesanan,
+        status: p.Status_Pesanan,
+        totalPesanan: Number(transaksiSelesai?.Subtotal ?? p.Total_Pesanan),
+        jenisPesanan: p.Alamat || Number(p.Biaya_Pengiriman) > 0 ? 'Kirim' : 'Ambil di toko',
+        namaPenerima: p.Nama_Penerima,
+        alamat: p.Alamat,
+        kota: p.Kota_Pengiriman,
+        catatan: p.Catatan_Pesanan,
+        nomorResi: p.Pengiriman?.[0]?.Nomor_Resi ?? null,
+        statusPengiriman: p.Pengiriman?.[0]?.Status_Pengiriman ?? null,
+        items: transaksiSelesai
+          ? transaksiSelesai.DetailPenjualan.map((d) => ({
+              idVarian: d.Id_Varian,
+              namaProduk: d.VarianProduk.Produk.Nama_Produk,
+              kuantitas: d.Jumlah_Item,
+              hargaSatuan: Number(d.Harga_Satuan),
+              subtotal:
+                Number(d.Jumlah_Item) * Number(d.Harga_Satuan) - Number(d.Diskon_Item || 0),
+            }))
+          : p.DetailPesanan.map((d) => ({
+              idVarian: d.Id_Varian,
+              namaProduk: d.VarianProduk.Produk.Nama_Produk,
+              kuantitas: d.Jumlah_Pesanan,
+              hargaSatuan: Number(d.Harga_Satuan),
+              subtotal: Number(d.Jumlah_Pesanan) * Number(d.Harga_Satuan),
+            })),
+      };
+    });
   }
 }

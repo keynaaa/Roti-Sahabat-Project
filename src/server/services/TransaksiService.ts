@@ -251,7 +251,6 @@ export class TransaksiService {
             });
             idPesananTerkait = psnBaru.Id_Pesanan;
           } else if (input.idPesanan) {
-            // Update pesanan asal menjadi 'Selesai'
             await tx.pesanan.update({
               where: { Id_Pesanan: input.idPesanan },
               data: {

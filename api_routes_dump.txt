@@ -1,0 +1,2176 @@
+﻿export abstract class AppError extends Error {
+  abstract readonly statusCode: number;
+  readonly kode: string;
+
+  constructor(kode: string, message: string) {
+    super(message);
+    this.name = this.constructor.name;
+    this.kode = kode;
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+export class ValidasiError extends AppError {
+  override readonly statusCode = 422;
+  constructor(kode: string, message: string) {
+    super(kode, message);
+  }
+}
+
+export class KonflikError extends AppError {
+  override readonly statusCode = 409;
+  constructor(kode: string, message: string) {
+    super(kode, message);
+  }
+}
+
+export class TidakDitemukanError extends AppError {
+  override readonly statusCode = 404;
+  constructor(kode: string, message: string) {
+    super(kode, message);
+  }
+}
+
+export class OtorisasiError extends AppError {
+  override readonly statusCode = 403;
+  constructor(kode: string = "ERR-ACC-01", message: string = "Akses ditolak") {
+    super(kode, message);
+  }
+}
+
+export class AutentikasiError extends AppError {
+  override readonly statusCode = 401;
+  constructor(kode: string = "ERR-AUTH-01", message: string = "Username atau password salah") {
+    super(kode, message);
+  }
+}
+
+export class StokTidakCukupError extends AppError {
+  override readonly statusCode = 422;
+  constructor(idVarian?: number, namaProduk?: string, sisaStok?: number) {
+    const detail = namaProduk ? ` untuk ${namaProduk}` : idVarian ? ` (Varian #${idVarian})` : '';
+    const infoStok = typeof sisaStok === 'number' ? `. Sisa stok: ${sisaStok}` : '';
+    super("ERR-STK-02", `Stok tidak mencukupi${detail}${infoStok}`);
+  }
+}
+
+export class TransaksiError extends AppError {
+  override readonly statusCode = 500;
+  constructor(message: string = "Penyimpanan transaksi gagal") {
+    super("ERR-TRX-01", message);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\audit-log\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { AuditRepository } from '@/server/repositories/AuditRepository';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const auditRepo = new AuditRepository();
+
+export async function GET(req: NextRequest) {
+  try {
+    // Only Owner is authorized (PRD section 5 & SCR-17)
+    cekPeran(req, ['Owner']);
+    const { searchParams } = new URL(req.url);
+    const limit = parseInt(searchParams.get('limit') || '50', 10);
+    const aksi = searchParams.get('aksi') || undefined;
+
+    const logs = await auditRepo.daftar({ limit, jenisAktivitas: aksi });
+
+    const mapped = logs.map((l: any) => ({
+      idAudit: l.Id_Audit_Log,
+      waktu: l.Tanggal_Aktivitas,
+      pengguna: l.Pengguna?.Nama_Pengguna ?? 'Sistem/Tamu',
+      namaPengguna: l.Pengguna?.Nama_Pengguna ?? 'Sistem/Tamu',
+      jenisAktivitas: l.Jenis_Aktivitas,
+      aksi: l.Jenis_Aktivitas,
+      namaTabel: l.Nama_Tabel,
+      idData: l.Id_Data,
+      deskripsi: l.Deskripsi_Aktivitas,
+      detail: l.Deskripsi_Aktivitas,
+      ip: l.Alamat_IP,
+      alamatIp: l.Alamat_IP,
+      status: l.Status_Aktivitas,
+    }));
+
+    return NextResponse.json({
+      status: 'success',
+      data: mapped,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\dasbor\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { LaporanService } from '@/server/services/LaporanService';
+import { PesananRepository } from '@/server/repositories/PesananRepository';
+import { PersediaanRepository } from '@/server/repositories/PersediaanRepository';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const laporanService = new LaporanService();
+const pesananRepo = new PesananRepository();
+const persediaanRepo = new PersediaanRepository();
+
+export async function GET(req: NextRequest) {
+  try {
+    const sesi = cekPeran(req, ['Owner', 'Staff']);
+
+    // Concurrent asynchronous calls with Promise.all (PRD 12.6 & AC-34)
+    const [hariIni, pesananBaruCount, stokMenipis] = await Promise.all([
+      laporanService.totalHariIni(),
+      pesananRepo.hitungBaru(),
+      persediaanRepo.menipis(),
+    ]);
+
+    const isOwner = sesi.peran.toLowerCase().includes('owner') || sesi.peran.toLowerCase().includes('super admin');
+
+    return NextResponse.json({
+      status: 'success',
+      data: {
+        user: {
+          nama: sesi.nama,
+          peran: sesi.peran,
+        },
+        penghasilanHariIni: isOwner ? hariIni.total : null,
+        transaksiHariIni: hariIni.transaksi,
+        pesananBaru: pesananBaruCount,
+        stokMenipis,
+      },
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\kategori\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+import { prisma } from '@/server/db';
+
+export async function GET(req: NextRequest) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+    const daftarKategori = await prisma.kategori.findMany({
+      where: { Status_Aktif: true },
+      select: {
+        Id_Kategori: true,
+        Nama_Kategori: true,
+        Deskripsi: true,
+      },
+      orderBy: { Id_Kategori: 'asc' },
+    });
+
+    // Urutan kategori persis seperti yang tertera di katalog publik
+    const urutanKatalog = ['Roti', 'Bolu', 'Kue Kering', 'Bolen', 'Lainnya'];
+
+    // Deduplikasi berdasarkan Nama_Kategori jika ada entri ganda
+    const uniqueMap = new Map<string, typeof daftarKategori[0]>();
+    for (const k of daftarKategori) {
+      const key = k.Nama_Kategori.trim();
+      if (!uniqueMap.has(key)) {
+        uniqueMap.set(key, k);
+      }
+    }
+
+    const hasil = Array.from(uniqueMap.values()).sort((a, b) => {
+      const idxA = urutanKatalog.indexOf(a.Nama_Kategori);
+      const idxB = urutanKatalog.indexOf(b.Nama_Kategori);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.Nama_Kategori.localeCompare(b.Nama_Kategori);
+    });
+
+    return NextResponse.json({ status: 'success', data: hasil });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\kurir\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/server/db';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const LAYANAN_PENGIRIMAN_STANDAR = [
+  {
+    nama: 'Kurir Internal',
+    jenis: 'Internal',
+    perusahaan: 'Roti Sahabat',
+    telp: '081200000003',
+  },
+  {
+    nama: 'JNE',
+    jenis: 'Ekspedisi',
+    perusahaan: 'JNE Express',
+    telp: '02129278888',
+  },
+  {
+    nama: 'JNT',
+    jenis: 'Ekspedisi',
+    perusahaan: 'J&T Express',
+    telp: '02180661888',
+  },
+];
+
+export async function GET(req: NextRequest) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+    let list = await prisma.kurir.findMany({
+      orderBy: { Id_Kurir: 'asc' },
+    });
+
+    const hasil: {
+      idKurir: number;
+      namaKurir: string;
+      jenisKurir: string | null;
+      telepon: string | null;
+      perusahaan: string | null;
+    }[] = [];
+
+    for (const layanan of LAYANAN_PENGIRIMAN_STANDAR) {
+      let cocok = list.find((k) => {
+        const namaLower = k.Nama_Kurir.trim().toLowerCase();
+        const targetLower = layanan.nama.toLowerCase();
+        if (targetLower === 'jne') return namaLower === 'jne' || namaLower.startsWith('jne ');
+        if (targetLower === 'jnt') return namaLower === 'jnt' || namaLower === 'j&t' || namaLower.startsWith('jnt ') || namaLower.startsWith('j&t ');
+        return namaLower === targetLower;
+      });
+
+      if (!cocok) {
+        cocok = await prisma.kurir.create({
+          data: {
+            Nama_Kurir: layanan.nama,
+            Jenis_Kurir: layanan.jenis,
+            No_Telp: layanan.telp,
+            Nama_Perusahaan: layanan.perusahaan,
+            Status_Kurir: 'Aktif',
+          },
+        });
+        list = [...list, cocok];
+      } else if (cocok.Nama_Kurir !== layanan.nama) {
+        cocok = await prisma.kurir.update({
+          where: { Id_Kurir: cocok.Id_Kurir },
+          data: { Nama_Kurir: layanan.nama },
+        });
+      }
+
+      hasil.push({
+        idKurir: cocok.Id_Kurir,
+        namaKurir: layanan.nama,
+        jenisKurir: cocok.Jenis_Kurir,
+        telepon: cocok.No_Telp,
+        perusahaan: cocok.Nama_Perusahaan,
+      });
+    }
+
+    return NextResponse.json({
+      status: 'success',
+      data: hasil,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\laporan\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { LaporanService, PeriodePilihan } from '@/server/services/LaporanService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const laporanService = new LaporanService();
+
+export async function GET(req: NextRequest) {
+  try {
+    // Only Owner is authorized (AC-06, PRD section 5 & 6.12)
+    cekPeran(req, ['Owner']);
+
+    const { searchParams } = new URL(req.url);
+    const periode = searchParams.get('periode') as PeriodePilihan | null;
+    const awalStr = searchParams.get('awal');
+    const akhirStr = searchParams.get('akhir');
+
+    let laporan;
+    if (awalStr) {
+      // Overloading call with Date, Date (PRD 12.5, AC-33)
+      const targetAkhirStr = akhirStr || awalStr;
+      let awal: Date;
+      let akhir: Date;
+
+      if (/^\d{4}-\d{2}-\d{2}$/.test(awalStr)) {
+        const [y1, m1, d1] = awalStr.split('-').map(Number);
+        awal = new Date(y1, m1 - 1, d1, 0, 0, 0, 0);
+      } else {
+        awal = new Date(awalStr);
+      }
+
+      if (/^\d{4}-\d{2}-\d{2}$/.test(targetAkhirStr)) {
+        const [y2, m2, d2] = targetAkhirStr.split('-').map(Number);
+        akhir = new Date(y2, m2 - 1, d2, 23, 59, 59, 999);
+      } else {
+        akhir = new Date(targetAkhirStr);
+        if (akhir.getHours() === 0 && akhir.getMinutes() === 0 && akhir.getSeconds() === 0) {
+          akhir.setHours(23, 59, 59, 999);
+        }
+      }
+
+      laporan = await laporanService.ringkasan(awal, akhir);
+    } else {
+      // Overloading call with Periode enum (PRD 12.5, AC-33)
+      laporan = await laporanService.ringkasan((periode || 'Bulanan') as PeriodePilihan);
+    }
+
+    return NextResponse.json({
+      status: 'success',
+      data: laporan.toDto(),
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\metode-pembayaran\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+import { prisma } from '@/server/db';
+
+export async function GET(req: NextRequest) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+    const daftarMetode = await prisma.metodePembayaran.findMany({
+      where: { Status_Aktif: true },
+      select: {
+        Id_Metode: true,
+        Nama_Metode: true,
+        Deskripsi: true,
+      },
+      orderBy: { Id_Metode: 'asc' },
+    });
+
+    // Pastikan metode pembayaran unik berdasarkan Nama_Metode
+    const uniqueMetode: typeof daftarMetode = [];
+    const seenNames = new Set<string>();
+    for (const m of daftarMetode) {
+      const normalized = m.Nama_Metode.trim().toLowerCase();
+      if (!seenNames.has(normalized)) {
+        seenNames.add(normalized);
+        uniqueMetode.push(m);
+      }
+    }
+
+    return NextResponse.json({ status: 'success', data: uniqueMetode });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\pengiriman\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { PengirimanService } from '@/server/services/PengirimanService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const pengirimanService = new PengirimanService();
+
+export async function GET(req: NextRequest) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+    const { searchParams } = new URL(req.url);
+    const status = searchParams.get('status') || undefined;
+    const cari = searchParams.get('cari') || undefined;
+
+    const list = await pengirimanService.daftar({ status, cari });
+
+    const mapped = list.map((p) => {
+      const itemsMapped =
+        p.DetailPengiriman && p.DetailPengiriman.length > 0
+          ? p.DetailPengiriman.map((d: any) => ({
+              namaProduk: d.VarianProduk?.Produk?.Nama_Produk || 'Item Roti',
+              kuantitas: d.Jumlah_Dikirim,
+            }))
+          : (p.Pesanan as any)?.DetailPesanan?.map((d: any) => ({
+              namaProduk: d.VarianProduk?.Produk?.Nama_Produk || 'Item Roti',
+              kuantitas: d.Jumlah_Pesanan,
+            })) || [];
+
+      return {
+        idPengiriman: p.Id_Pengiriman,
+        nomorResi: p.Nomor_Resi,
+        idPesanan: p.Id_Pesanan,
+        kodePesanan: p.Pesanan?.Kode_Pesanan ?? null,
+        kurir: p.Kurir?.Nama_Kurir ?? 'Kurir Internal',
+        namaKurir: p.Kurir?.Nama_Kurir ?? 'Kurir Internal',
+        namaPenerima: p.Nama_Penerima || p.Pesanan?.Nama_Penerima || 'Pelanggan',
+        teleponPenerima: (p.Pesanan as any)?.Pelanggan?.No_Telp || (p.Pesanan as any)?.teleponPenerima || '-',
+        alamatAsal: p.Alamat_Asal || 'Toko Roti Sahabat, Kebumen',
+        alamatTujuan: p.Alamat_Tujuan,
+        kotaTujuan: p.Pesanan?.Kota_Pengiriman || 'Kebumen',
+        status: p.Status_Pengiriman,
+        statusPengiriman: p.Status_Pengiriman,
+        biaya: Number(p.Biaya_Pengiriman),
+        tanggalKirim: p.Tanggal_Pengiriman,
+        tanggalEstimasi: p.Tanggal_Estimasi,
+        tanggalDiterima: p.Tanggal_Diterima,
+        items: itemsMapped,
+        isDummy: true,
+      };
+    });
+
+    return NextResponse.json({
+      status: 'success',
+      data: mapped,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\pengiriman\[id]\status\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { PengirimanService } from '@/server/services/PengirimanService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const statusSchema = z.object({
+  status: z.enum(['Diproses', 'Dikirim', 'Terkirim', 'Dibatalkan']),
+});
+
+const pengirimanService = new PengirimanService();
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const sesi = cekPeran(req, ['Owner', 'Staff']);
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+    const body = await req.json();
+    const parsed = statusSchema.parse(body);
+
+    const hasil = await pengirimanService.perbaruiStatus(id, parsed.status, sesi);
+
+    return NextResponse.json({
+      status: 'success',
+      pesan: `Status pengiriman berhasil diperbarui ke ${parsed.status}`,
+      data: {
+        idPengiriman: hasil.Id_Pengiriman,
+        status: hasil.Status_Pengiriman,
+        tanggalDiterima: hasil.Tanggal_Diterima,
+      },
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\pengiriman\[id]\wa-info\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { PengirimanService } from '@/server/services/PengirimanService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const pengirimanService = new PengirimanService();
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+    const info = await pengirimanService.buatPesanWaResi(id);
+
+    return NextResponse.json({
+      status: 'success',
+      data: info,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\pesanan\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { PesananService } from '@/server/services/PesananService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const pesananService = new PesananService();
+
+export async function GET(req: NextRequest) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+    const { searchParams } = new URL(req.url);
+    const status = searchParams.get('status') || undefined;
+
+    const list = await pesananService.daftarPesananMasuk(status);
+
+    const hasil = list.map((p) => ({
+      idPesanan: p.Id_Pesanan,
+      kodePesanan: p.Kode_Pesanan,
+      nomorPesanan: p.Kode_Pesanan,
+      tanggal: p.Tanggal_Pesanan,
+      tanggalPesanan: p.Tanggal_Pesanan,
+      pelanggan: p.Pelanggan?.Nama_Pelanggan ?? 'Umum',
+      namaPelanggan: p.Pelanggan?.Nama_Pelanggan ?? 'Umum',
+      telepon: p.Pelanggan?.No_Telp,
+      status: p.Status_Pesanan,
+      totalPesanan: Number(
+        p.Penjualan[0]?.Status_Penjualan === 'Lunas'
+          ? p.Penjualan[0].Subtotal
+          : p.Total_Pesanan
+      ),
+      totalEstimasi: Number(
+        p.Penjualan[0]?.Status_Penjualan === 'Lunas'
+          ? p.Penjualan[0].Subtotal
+          : p.Total_Pesanan
+      ),
+      biayaPengiriman: Number(p.Biaya_Pengiriman),
+      jenisPesanan: p.Alamat || Number(p.Biaya_Pengiriman) > 0 ? 'Kirim' : 'Ambil di toko',
+      namaPenerima: p.Nama_Penerima,
+      alamat: p.Alamat,
+      kota: p.Kota_Pengiriman,
+      catatan: p.Catatan_Pesanan,
+      items:
+        p.Penjualan[0]?.Status_Penjualan === 'Lunas'
+          ? p.Penjualan[0].DetailPenjualan.map((d) => ({
+              idVarian: d.Id_Varian,
+              namaProduk: d.VarianProduk.Produk.Nama_Produk,
+              jumlah: d.Jumlah_Item,
+              kuantitas: d.Jumlah_Item,
+              hargaSatuan: Number(d.Harga_Satuan),
+              subtotal:
+                Number(d.Jumlah_Item) * Number(d.Harga_Satuan) - Number(d.Diskon_Item || 0),
+            }))
+          : p.DetailPesanan.map((d) => ({
+              idVarian: d.Id_Varian,
+              namaProduk: d.VarianProduk.Produk.Nama_Produk,
+              jumlah: d.Jumlah_Pesanan,
+              kuantitas: d.Jumlah_Pesanan,
+              hargaSatuan: Number(d.Harga_Satuan),
+              subtotal: Number(d.Jumlah_Pesanan) * Number(d.Harga_Satuan),
+            })),
+    }));
+
+    return NextResponse.json({
+      status: 'success',
+      data: hasil,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\pesanan\[id]\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { PesananService } from '@/server/services/PesananService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const pesananService = new PesananService();
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const sesi = cekPeran(req, ['Owner']);
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+
+    const hasil = await pesananService.hapusPesananMasuk(id, sesi);
+
+    return NextResponse.json({
+      status: 'success',
+      pesan: hasil.message,
+      data: hasil,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\produk\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { ProdukService } from '@/server/services/ProdukService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const tambahProdukSchema = z.object({
+  namaProduk: z.string().min(1, 'Nama produk wajib diisi').max(100),
+  idKategori: z.number().int().positive(),
+  harga: z.number().positive('Harga jual harus lebih dari 0'),
+  stokAwal: z.number().int().min(0, 'Stok awal tidak boleh negatif'),
+  deskripsi: z.string().max(500).optional(),
+  foto: z.string().optional(),
+  berat: z.number().positive().optional(),
+});
+
+const produkService = new ProdukService();
+
+export async function GET(req: NextRequest) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+    const { searchParams } = new URL(req.url);
+    const q = searchParams.get('q') || '';
+    const kategori = searchParams.get('kategori') || '';
+    const halaman = parseInt(searchParams.get('halaman') || '1', 10);
+    const limit = parseInt(searchParams.get('limit') || '50', 10);
+
+    const hasil = await produkService.ambilKatalog({
+      cari: q,
+      kategori,
+      halaman,
+      limit,
+    });
+
+    return NextResponse.json({
+      status: 'success',
+      data: hasil,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const sesi = cekPeran(req, ['Owner', 'Staff']);
+    const body = await req.json();
+    const parsed = tambahProdukSchema.parse(body);
+
+    const baru = await produkService.tambahProduk(parsed, sesi);
+
+    return NextResponse.json(
+      {
+        status: 'success',
+        pesan: 'Produk berhasil ditambahkan',
+        data: baru,
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\produk\[id]\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { ProdukService } from '@/server/services/ProdukService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const ubahProdukSchema = z.object({
+  namaProduk: z.string().min(1).max(100).optional(),
+  idKategori: z.number().int().positive().optional(),
+  deskripsi: z.string().max(500).optional(),
+  foto: z.string().optional(),
+  berat: z.number().positive().optional(),
+});
+
+const produkService = new ProdukService();
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+    const hasil = await produkService.ambilDetail(id);
+    return NextResponse.json({ status: 'success', data: hasil });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const sesi = cekPeran(req, ['Owner', 'Staff']);
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+    const body = await req.json();
+    const parsed = ubahProdukSchema.parse(body);
+
+    const hasil = await produkService.ubahProduk(id, parsed, sesi);
+
+    return NextResponse.json({
+      status: 'success',
+      pesan: 'Data produk berhasil diperbarui',
+      data: hasil,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const sesi = cekPeran(req, ['Owner']);
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+
+    const hasil = await produkService.hapusProduk(id, sesi);
+
+    return NextResponse.json({
+      status: 'success',
+      pesan: hasil.message,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\produk\[id]\harga\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { ProdukService } from '@/server/services/ProdukService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const ubahHargaSchema = z.object({
+  hargaBaru: z.number().positive('Harga baru harus lebih dari 0'),
+});
+
+const produkService = new ProdukService();
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const sesi = cekPeran(req, ['Owner', 'Staff']);
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+    const body = await req.json();
+    const parsed = ubahHargaSchema.parse(body);
+
+    const hasil = await produkService.ubahHarga(id, parsed.hargaBaru, sesi);
+
+    return NextResponse.json({
+      status: 'success',
+      pesan: 'Harga produk berhasil diperbarui dan dicatat ke riwayat',
+      data: hasil,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\produk\[id]\riwayat-harga\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { ProdukService } from '@/server/services/ProdukService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const produkService = new ProdukService();
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+
+    const riwayat = await produkService.ambilRiwayatHarga(id);
+
+    return NextResponse.json({
+      status: 'success',
+      data: riwayat,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\profil-toko\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { prisma } from '@/server/db';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+import { AuditRepository } from '@/server/repositories/AuditRepository';
+
+const auditRepo = new AuditRepository();
+
+const updateProfilSchema = z.object({
+  namaCabang: z.string().min(3, 'Nama cabang minimal 3 karakter').max(100),
+  alamat: z.string().min(5, 'Alamat toko wajib diisi').max(255),
+  noTelepon: z.string().min(8, 'Nomor telepon minimal 8 digit').max(20),
+  namaPenanggungJawab: z.string().min(2, 'Nama penanggung jawab wajib diisi').max(100),
+});
+
+export async function GET(req: NextRequest) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+
+    const defaultCabangId = Number(process.env.DEFAULT_CABANG_ID) || 1;
+    let cabang = await prisma.cabang.findFirst({
+      where: { Id_Cabang: defaultCabangId },
+    });
+
+    if (!cabang) {
+      cabang = await prisma.cabang.findFirst();
+    }
+
+    if (!cabang) {
+      return NextResponse.json(
+        {
+          status: 'error',
+          pesan: 'Data toko/cabang belum tersedia',
+        },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      status: 'success',
+      data: {
+        idCabang: cabang.Id_Cabang,
+        kodeCabang: cabang.Kode_Cabang,
+        namaCabang: cabang.Nama_Cabang,
+        alamat: cabang.Alamat,
+        noTelepon: cabang.No_Telepon,
+        namaPenanggungJawab: cabang.Nama_Penanggung_Jawab,
+        statusCabang: cabang.Status_Cabang,
+        tanggalDibuka: cabang.Tanggal_Dibuka,
+      },
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+export async function PUT(req: NextRequest) {
+  try {
+    // Hanya Owner yang berhak mengubah informasi toko
+    const sesi = cekPeran(req, ['Owner']);
+    const body = await req.json();
+    const parsed = updateProfilSchema.parse(body);
+
+    const defaultCabangId = Number(process.env.DEFAULT_CABANG_ID) || 1;
+    const cabangLama = await prisma.cabang.findFirst({
+      where: { Id_Cabang: defaultCabangId },
+    });
+
+    if (!cabangLama) {
+      return NextResponse.json(
+        { status: 'error', pesan: 'Data cabang tidak ditemukan' },
+        { status: 404 }
+      );
+    }
+
+    const updated = await prisma.cabang.update({
+      where: { Id_Cabang: cabangLama.Id_Cabang },
+      data: {
+        Nama_Cabang: parsed.namaCabang,
+        Alamat: parsed.alamat,
+        No_Telepon: parsed.noTelepon,
+        Nama_Penanggung_Jawab: parsed.namaPenanggungJawab,
+      },
+    });
+
+    // Catat Audit Log
+    const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
+    await auditRepo.catat(
+      null as any,
+      'STORE_PROFILE_UPDATED',
+      sesi.id,
+      'CABANG',
+      updated.Id_Cabang,
+      JSON.stringify({
+        nama: cabangLama.Nama_Cabang,
+        alamat: cabangLama.Alamat,
+        telp: cabangLama.No_Telepon,
+      }),
+      JSON.stringify({
+        nama: updated.Nama_Cabang,
+        alamat: updated.Alamat,
+        telp: updated.No_Telepon,
+      }),
+      `Profil toko diperbarui oleh ${sesi.nama} (${sesi.peran})`,
+      ip
+    );
+
+    return NextResponse.json({
+      status: 'success',
+      pesan: 'Profil toko berhasil diperbarui',
+      data: {
+        idCabang: updated.Id_Cabang,
+        kodeCabang: updated.Kode_Cabang,
+        namaCabang: updated.Nama_Cabang,
+        alamat: updated.Alamat,
+        noTelepon: updated.No_Telepon,
+        namaPenanggungJawab: updated.Nama_Penanggung_Jawab,
+        statusCabang: updated.Status_Cabang,
+      },
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\stok\[idVarian]\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { prisma } from '@/server/db';
+import { PersediaanRepository } from '@/server/repositories/PersediaanRepository';
+import { AuditRepository } from '@/server/repositories/AuditRepository';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+import { TidakDitemukanError } from '@/server/errors/AppError';
+
+const koreksiStokSchema = z.object({
+  stokBaru: z.number().int().min(0, 'Stok tidak boleh minus'),
+  keterangan: z.string().max(255).optional(),
+});
+
+const persediaanRepo = new PersediaanRepository();
+const auditRepo = new AuditRepository();
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ idVarian: string }> }
+) {
+  try {
+    const sesi = cekPeran(req, ['Owner', 'Staff']);
+    const { idVarian: idVarianStr } = await params;
+    const idVarian = parseInt(idVarianStr, 10);
+    const body = await req.json();
+    const parsed = koreksiStokSchema.parse(body);
+
+    const defaultCabangId = Number(process.env.DEFAULT_CABANG_ID) || 1;
+    const defaultGudangId = Number(process.env.DEFAULT_GUDANG_ID) || 1;
+
+    let persediaan = await persediaanRepo.ambilBerdasarkanVarian(idVarian);
+    let resolvedIdVarian = idVarian;
+
+    if (!persediaan) {
+      // Cek apakah idVarian adalah Id_Varian valid
+      const varian = await prisma.varianProduk.findUnique({
+        where: { Id_Varian: idVarian },
+        include: { Produk: true },
+      });
+
+      if (varian) {
+        // Buat record persediaan awal jika belum ada
+        persediaan = await prisma.persediaan.create({
+          data: {
+            Id_Gudang: defaultGudangId,
+            Id_Varian: idVarian,
+            Jumlah_Stok: 0,
+            Stok_Tersedia: 0,
+            Stok_Minimum: 5,
+            Stok_Maksimal: 100,
+          },
+          include: {
+            VarianProduk: {
+              include: {
+                Produk: true,
+              },
+            },
+          },
+        });
+      } else {
+        // Cek jika yang dikirim adalah Id_Produk
+        const varianByProduk = await prisma.varianProduk.findFirst({
+          where: { Id_Produk: idVarian },
+          include: { Produk: true },
+        });
+
+        if (varianByProduk) {
+          resolvedIdVarian = varianByProduk.Id_Varian;
+          persediaan = await persediaanRepo.ambilBerdasarkanVarian(resolvedIdVarian);
+          if (!persediaan) {
+            persediaan = await prisma.persediaan.create({
+              data: {
+                Id_Gudang: defaultGudangId,
+                Id_Varian: resolvedIdVarian,
+                Jumlah_Stok: 0,
+                Stok_Tersedia: 0,
+                Stok_Minimum: 5,
+                Stok_Maksimal: 100,
+              },
+              include: {
+                VarianProduk: {
+                  include: {
+                    Produk: true,
+                  },
+                },
+              },
+            });
+          }
+        } else {
+          throw new TidakDitemukanError("ERR-PRD-02", "Persediaan varian atau produk tidak ditemukan");
+        }
+      }
+    }
+
+    const stokSebelum = Number(persediaan.Stok_Tersedia);
+    const stokSesudah = parsed.stokBaru;
+
+    await prisma.$transaction(async (tx) => {
+      await persediaanRepo.koreksi(tx, resolvedIdVarian, parsed.stokBaru);
+
+      await tx.riwayatStok.create({
+        data: {
+          Id_Persediaan: persediaan.Id_Persediaan,
+          Id_Cabang: defaultCabangId,
+          Jenis_Transaksi: 'Penyesuaian',
+          Jenis_Perubahan: stokSesudah >= stokSebelum ? 'Masuk' : 'Keluar',
+          Stok_Sebelum: stokSebelum,
+          Stok_Sesudah: stokSesudah,
+          Keterangan: parsed.keterangan ?? `Penyesuaian manual oleh ${sesi.nama}`,
+        },
+      });
+
+      await auditRepo.catat(
+        tx,
+        'STOCK_ADJUSTED',
+        sesi.id,
+        'PERSEDIAAN',
+        persediaan.Id_Persediaan,
+        JSON.stringify({ stok: stokSebelum }),
+        JSON.stringify({ stok: stokSesudah }),
+        `Koreksi stok varian #${resolvedIdVarian} (${persediaan.VarianProduk?.Produk?.Nama_Produk}): ${stokSebelum} -> ${stokSesudah}`
+      );
+    });
+
+    return NextResponse.json({
+      status: 'success',
+      pesan: 'Stok berhasil disesuaikan',
+      data: {
+        idVarian: resolvedIdVarian,
+        stokSebelum,
+        stokSesudah,
+      },
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\transaksi\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { TransaksiService } from '@/server/services/TransaksiService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const simpanTransaksiSchema = z.object({
+  idPesanan: z.number().int().positive().nullable().optional(),
+  items: z.array(
+    z.object({
+      idVarian: z.number().int().positive(),
+      qty: z.number().int().positive('Jumlah item harus lebih dari 0'),
+    })
+  ).min(1, 'Daftar item tidak boleh kosong'),
+  idMetodePembayaran: z.number().int().positive(),
+  uangDiterima: z.number().min(0).optional(),
+  tipeDiskon: z.enum(['nominal', 'persen', 'tanpa']).optional(),
+  nilaiDiskon: z.number().min(0).optional(),
+  kirim: z.boolean().optional(),
+  ongkir: z.number().min(0).optional(),
+  idKurir: z.number().int().positive().optional(),
+  namaPenerima: z.string().optional(),
+  teleponPenerima: z.string().optional(),
+  alamatPenerima: z.string().optional(),
+  kotaPenerima: z.string().optional(),
+});
+
+const transaksiService = new TransaksiService();
+
+export async function POST(req: NextRequest) {
+  try {
+    const sesi = cekPeran(req, ['Owner', 'Staff']);
+    const rawBody = await req.json();
+
+    // Normalisasi format payload
+    const body: any = { ...rawBody };
+
+    if (Array.isArray(body.items)) {
+      body.items = body.items.map((i: any) => ({
+        idVarian: Number(i.idVarian || i.idProduk),
+        qty: Number(i.qty || i.kuantitas || 1),
+      }));
+    }
+
+    if (!body.idMetodePembayaran && body.metodePembayaran?.idMetode) {
+      body.idMetodePembayaran = Number(body.metodePembayaran.idMetode);
+    }
+    if (body.uangDiterima === undefined && body.metodePembayaran?.nominalBayar !== undefined) {
+      body.uangDiterima = Number(body.metodePembayaran.nominalBayar);
+    }
+
+    if (!body.tipeDiskon && body.diskon?.tipe) {
+      const t = String(body.diskon.tipe).toLowerCase();
+      body.tipeDiskon = t === 'nominal' ? 'nominal' : t === 'persen' ? 'persen' : 'tanpa';
+      body.nilaiDiskon = Number(body.diskon.nominal || body.diskon.persen || 0);
+    }
+
+    if (body.kirim === undefined && body.serahTerima?.jenis) {
+      body.kirim = body.serahTerima.jenis === 'Kirim';
+      if (body.kirim) {
+        body.ongkir = Number(body.serahTerima.ongkir || 0);
+        body.idKurir = Number(body.serahTerima.idKurir || 1);
+        body.namaPenerima = body.serahTerima.namaPenerima;
+        body.teleponPenerima = body.serahTerima.teleponPenerima;
+        body.alamatPenerima = body.serahTerima.alamatTujuan;
+        body.kotaPenerima = body.serahTerima.kotaTujuan;
+      }
+    }
+
+    const parsed = simpanTransaksiSchema.parse(body);
+
+    const hasil = await transaksiService.simpanTransaksi(parsed, sesi);
+
+    return NextResponse.json(
+      {
+        status: 'success',
+        pesan: 'Transaksi berhasil disimpan',
+        data: {
+          idPenjualan: hasil.penjualan.Id_Penjualan,
+          kodePenjualan: hasil.penjualan.Kode_Penjualan,
+          totalPenjualan: Number(hasil.penjualan.Total_Penjualan),
+          jumlahDibayar: Number(hasil.penjualan.Jumlah_Dibayar),
+          kembalian: hasil.kembalian,
+          resi: hasil.pengiriman?.Nomor_Resi ?? null,
+        },
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+    const { searchParams } = new URL(req.url);
+    const awalStr = searchParams.get('awal');
+    const akhirStr = searchParams.get('akhir');
+    const status = searchParams.get('status') || undefined;
+
+    const filter: any = { status };
+    if (awalStr) filter.tanggalAwal = new Date(awalStr);
+    if (akhirStr) filter.tanggalAkhir = new Date(akhirStr);
+
+    const list = await transaksiService.daftar(filter);
+
+    const mapped = list.map((p) => ({
+      idPenjualan: p.Id_Penjualan,
+      kodePenjualan: p.Kode_Penjualan,
+      nomorPenjualan: p.Kode_Penjualan,
+      tanggal: p.Tanggal_Penjualan,
+      tanggalPenjualan: p.Tanggal_Penjualan,
+      kasir: p.Pengguna?.Nama_Pengguna ?? 'Kasir',
+      namaKasir: p.Pengguna?.Nama_Pengguna ?? 'Kasir',
+      subtotal: Number(p.Subtotal),
+      diskon: Number(p.Diskon),
+      biayaLain: Number(p.Biaya_Lain),
+      total: Number(p.Total_Penjualan),
+      totalAkhir: Number(p.Total_Penjualan),
+      totalPenjualan: Number(p.Total_Penjualan),
+      status: p.Status_Penjualan,
+      statusPenjualan: p.Status_Penjualan,
+      metode: p.Pembayaran?.[0]?.MetodePembayaran?.Nama_Metode ?? 'Tunai',
+      metodePembayaran: p.Pembayaran?.[0]?.MetodePembayaran?.Nama_Metode ?? 'Tunai',
+      keterangan: p.Keterangan,
+      itemCount: p.DetailPenjualan.length,
+      items: p.DetailPenjualan.map((d) => ({
+        idVarian: d.Id_Varian,
+        namaProduk: d.VarianProduk?.Produk?.Nama_Produk || 'Item Roti',
+        kuantitas: d.Jumlah_Item,
+        jumlah: d.Jumlah_Item,
+        harga: Number(d.Harga_Satuan),
+        hargaSatuan: Number(d.Harga_Satuan),
+        diskonItem: Number(d.Diskon_Item || 0),
+        subtotal: Number(d.Jumlah_Item) * Number(d.Harga_Satuan) - Number(d.Diskon_Item || 0),
+      })),
+    }));
+
+    return NextResponse.json({
+      status: 'success',
+      data: mapped,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\transaksi\[id]\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { TransaksiService } from '@/server/services/TransaksiService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const transaksiService = new TransaksiService();
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+    const trx = await transaksiService.ambilDetail(id);
+
+    return NextResponse.json({
+      status: 'success',
+      data: {
+        idPenjualan: trx.Id_Penjualan,
+        kodePenjualan: trx.Kode_Penjualan,
+        tanggal: trx.Tanggal_Penjualan,
+        kasir: trx.Pengguna?.Nama_Pengguna ?? 'Kasir',
+        pelanggan: trx.Pelanggan?.Nama_Pelanggan ?? 'Umum',
+        subtotal: Number(trx.Subtotal),
+        diskon: Number(trx.Diskon),
+        biayaLain: Number(trx.Biaya_Lain),
+        totalPenjualan: Number(trx.Total_Penjualan),
+        jumlahDibayar: Number(trx.Jumlah_Dibayar),
+        jumlahKembalian: Number(trx.Jumlah_Kembalian),
+        status: trx.Status_Penjualan,
+        keterangan: trx.Keterangan,
+        metode: trx.Pembayaran?.[0]?.MetodePembayaran?.Nama_Metode ?? 'Tunai',
+        items: trx.DetailPenjualan.map((d) => ({
+          idVarian: d.Id_Varian,
+          namaProduk: d.VarianProduk.Produk.Nama_Produk,
+          jumlah: d.Jumlah_Item,
+          hargaSatuan: Number(d.Harga_Satuan),
+          diskonItem: Number(d.Diskon_Item || 0),
+          subtotal: Number(d.Jumlah_Item) * Number(d.Harga_Satuan) - Number(d.Diskon_Item || 0),
+        })),
+      },
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\transaksi\[id]\batal\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { TransaksiService } from '@/server/services/TransaksiService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const batalSchema = z.object({
+  alasan: z.string().min(3, 'Alasan pembatalan minimal 3 karakter').max(255),
+});
+
+const transaksiService = new TransaksiService();
+
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const sesi = cekPeran(req, ['Owner']);
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+    const body = await req.json();
+    const parsed = batalSchema.parse(body);
+
+    const hasil = await transaksiService.batalkanTransaksi(id, parsed.alasan, sesi);
+
+    return NextResponse.json({
+      status: 'success',
+      pesan: hasil.message,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\transaksi\[id]\struk\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { StrukService } from '@/server/services/StrukService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const strukService = new StrukService();
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+    const struk = await strukService.buat(id);
+
+    return NextResponse.json({
+      status: 'success',
+      data: struk,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\admin\upload\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { writeFile, mkdir } from 'fs/promises';
+import path from 'path';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+export async function POST(req: NextRequest) {
+  try {
+    cekPeran(req, ['Owner', 'Staff']);
+
+    const formData = await req.formData();
+    const file = (formData.get('file') || formData.get('gambar') || formData.get('foto')) as File | null;
+
+    if (!file) {
+      return NextResponse.json(
+        { status: 'error', pesan: 'File gambar wajib diunggah' },
+        { status: 400 }
+      );
+    }
+
+    // Validasi tipe file gambar
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/jpg'];
+    if (!allowedTypes.includes(file.type)) {
+      return NextResponse.json(
+        { status: 'error', pesan: 'Format file tidak didukung. Harap unggah format JPG, PNG, atau WEBP.' },
+        { status: 400 }
+      );
+    }
+
+    // Maksimal 5MB
+    if (file.size > 5 * 1024 * 1024) {
+      return NextResponse.json(
+        { status: 'error', pesan: 'Ukuran file gambar maksimal 5 MB' },
+        { status: 400 }
+      );
+    }
+
+    const bytes = await file.arrayBuffer();
+    const buffer = Buffer.from(bytes);
+
+    // Buat nama file unik dan aman
+    const ext = path.extname(file.name) || '.jpg';
+    const cleanBase = path.basename(file.name, ext).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 30);
+    const uniqueFilename = `roti-${cleanBase || 'img'}-${Date.now()}${ext}`;
+
+    // Direktori penyimpanan di backend: public/uploads
+    const backendUploadDir = path.join(process.cwd(), 'public', 'uploads');
+    await mkdir(backendUploadDir, { recursive: true });
+    const backendFilePath = path.join(backendUploadDir, uniqueFilename);
+    await writeFile(backendFilePath, buffer);
+
+    // Simpan juga ke direktori frontend/public/uploads jika ada
+    try {
+      const frontendUploadDir = path.join(process.cwd(), 'frontend', 'public', 'uploads');
+      await mkdir(frontendUploadDir, { recursive: true });
+      await writeFile(path.join(frontendUploadDir, uniqueFilename), buffer);
+    } catch {
+      // ignore
+    }
+
+    const fileUrl = `/uploads/${uniqueFilename}`;
+
+    return NextResponse.json({
+      status: 'success',
+      pesan: 'Foto produk berhasil diunggah',
+      data: {
+        url: fileUrl,
+        filename: uniqueFilename,
+        size: file.size,
+      },
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\auth\konfirmasi-password\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { AuthService } from '@/server/services/AuthService';
+import { ambilSesi } from '@/server/http/authMiddleware';
+import { isSecureCookie, ambilIpKlien } from '@/server/http/requestMeta';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const requestOtpSchema = z.object({
+  email: z.string().email('Format email tidak valid').max(100),
+});
+
+const authService = new AuthService();
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const parsed = requestOtpSchema.parse(body);
+
+    // Jika user sedang login, pastikan hanya bisa mengirim konfirmasi ke email akunnya sendiri
+    let expectedUserId: number | undefined;
+    try {
+      const sesi = ambilSesi(req);
+      expectedUserId = sesi.id;
+    } catch {
+      // Boleh untuk alur Lupa Kata Sandi saat belum login
+      expectedUserId = undefined;
+    }
+
+    const ip = ambilIpKlien(req);
+    const hasil = await authService.kirimKodeKonfirmasiPassword(
+      {
+        email: parsed.email,
+        expectedUserId,
+      },
+      ip
+    );
+
+    const res = NextResponse.json({
+      status: 'success',
+      pesan: `Kode konfirmasi telah dikirim ke email ${hasil.emailMasked}`,
+      data: {
+        emailMasked: hasil.emailMasked,
+        terkirimEksternal: hasil.terkirimEksternal,
+        ...(hasil.previewOtp ? { previewOtp: hasil.previewOtp } : {}),
+      },
+    });
+
+    res.cookies.set('pwd_otp_token', hasil.challengeToken, {
+      httpOnly: true,
+      secure: isSecureCookie(req),
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 15 * 60,
+    });
+
+    return res;
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\auth\login\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { AuthService } from '@/server/services/AuthService';
+import { isSecureCookie, ambilIpKlien } from '@/server/http/requestMeta';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const loginSchema = z.object({
+  username: z.string().min(3).max(100),
+  password: z.string().min(6),
+});
+
+const customerLoginSchema = z.object({
+  noTelp: z.string().min(8, 'Nomor telepon minimal 8 digit').max(20),
+  email: z.string().email('Format email tidak valid').max(100),
+  password: z.string().min(6, 'Kata sandi minimal 6 karakter'),
+});
+
+const authService = new AuthService();
+
+export async function POST(req: NextRequest) {
+  try {
+    const rawBody = await req.json();
+    const ip = ambilIpKlien(req);
+
+    let hasilAuth: { token: string; user: any };
+
+    if (rawBody.noTelp !== undefined || rawBody.telepon !== undefined) {
+      const parsedCustomer = customerLoginSchema.parse({
+        noTelp: String(rawBody.noTelp || rawBody.telepon || '').trim(),
+        email: String(rawBody.email || '').trim(),
+        password: String(rawBody.password || ''),
+      });
+      hasilAuth = await authService.loginCustomer(
+        {
+          noTelp: parsedCustomer.noTelp,
+          email: parsedCustomer.email,
+          passwordPlain: parsedCustomer.password,
+        },
+        ip
+      );
+    } else {
+      const normalized = {
+        username: String(rawBody.username || rawBody.email || rawBody.identifier || '').trim(),
+        password: String(rawBody.password || ''),
+      };
+      const parsed = loginSchema.parse(normalized);
+      hasilAuth = await authService.login(parsed.username, parsed.password, ip);
+    }
+
+    const { token, user } = hasilAuth;
+
+    const res = NextResponse.json({
+      status: 'success',
+      pesan: 'Login berhasil',
+      data: {
+        token,
+        user,
+        pengguna: user,
+      },
+    });
+
+    // Set cookie session (maksimal 24 jam)
+    res.cookies.set('session_token', token, {
+      httpOnly: true,
+      secure: isSecureCookie(req),
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 24 * 60 * 60,
+    });
+
+    return res;
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\auth\logout\route.ts ===
+import { NextResponse } from 'next/server';
+
+export async function POST() {
+  const res = NextResponse.json({
+    status: 'success',
+    pesan: 'Logout berhasil',
+  });
+
+  res.cookies.delete('session_token');
+  return res;
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\auth\me\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { ambilSesi } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+export async function GET(req: NextRequest) {
+  try {
+    const sesi = ambilSesi(req);
+    return NextResponse.json({
+      status: 'success',
+      data: sesi,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\auth\register\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { AuthService } from '@/server/services/AuthService';
+import { isSecureCookie, ambilIpKlien } from '@/server/http/requestMeta';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const registerSchema = z.object({
+  namaLengkap: z.string().min(2, 'Nama lengkap minimal 2 karakter').max(100),
+  noTelp: z.string().min(8, 'Nomor telepon minimal 8 digit').max(20),
+  email: z.string().email('Format email tidak valid').max(100),
+  password: z.string().min(6, 'Kata sandi minimal 6 karakter').max(100),
+});
+
+const authService = new AuthService();
+
+export async function POST(req: NextRequest) {
+  try {
+    const rawBody = await req.json();
+    const parsed = registerSchema.parse({
+      namaLengkap: rawBody.namaLengkap || rawBody.nama || '',
+      noTelp: rawBody.noTelp || rawBody.telepon || '',
+      email: rawBody.email || '',
+      password: rawBody.password || '',
+    });
+
+    const ip = ambilIpKlien(req);
+    const { token, user } = await authService.registerCustomer(
+      {
+        namaLengkap: parsed.namaLengkap,
+        noTelp: parsed.noTelp,
+        email: parsed.email,
+        passwordPlain: parsed.password,
+      },
+      ip
+    );
+
+    const res = NextResponse.json(
+      {
+        status: 'success',
+        pesan: 'Registrasi berhasil',
+        data: {
+          token,
+          user,
+          pengguna: user,
+        },
+      },
+      { status: 201 }
+    );
+
+    res.cookies.set('session_token', token, {
+      httpOnly: true,
+      secure: isSecureCookie(req),
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 24 * 60 * 60,
+    });
+
+    return res;
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\auth\ubah-password\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { AuthService } from '@/server/services/AuthService';
+import { ambilSesi } from '@/server/http/authMiddleware';
+import { ambilIpKlien } from '@/server/http/requestMeta';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const ubahPasswordSchema = z.object({
+  email: z.string().email('Format email tidak valid').max(100),
+  kodeOtp: z.string().min(4, 'Kode konfirmasi wajib diisi').max(10),
+  passwordBaru: z.string().min(6, 'Kata sandi baru minimal 6 karakter').max(100),
+});
+
+const authService = new AuthService();
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const parsed = ubahPasswordSchema.parse(body);
+    const challengeToken = req.cookies.get('pwd_otp_token')?.value || '';
+
+    let expectedUserId: number | undefined;
+    try {
+      const sesi = ambilSesi(req);
+      expectedUserId = sesi.id;
+    } catch {
+      expectedUserId = undefined;
+    }
+
+    const ip = ambilIpKlien(req);
+    await authService.verifikasiDanUbahPassword(
+      {
+        challengeToken,
+        kodeOtp: parsed.kodeOtp,
+        email: parsed.email,
+        passwordBaru: parsed.passwordBaru,
+        expectedUserId,
+      },
+      ip
+    );
+
+    const res = NextResponse.json({
+      status: 'success',
+      pesan: 'Kata sandi berhasil diperbarui setelah konfirmasi email.',
+    });
+
+    res.cookies.delete('pwd_otp_token');
+    return res;
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\health\route.ts ===
+import { NextResponse } from 'next/server';
+
+export async function GET() {
+  return NextResponse.json({
+    status: 'ok',
+    app: 'Katalog Digital dan Kasir Toko Roti Sahabat',
+    version: '1.2.0',
+    timestamp: new Date().toISOString(),
+  });
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\keranjang\cek\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { PesananService } from '@/server/services/PesananService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const cekKeranjangSchema = z.object({
+  items: z.array(
+    z.object({
+      idVarian: z.number().int().positive(),
+      qty: z.number().int().positive(),
+    })
+  ).min(1, 'Keranjang tidak boleh kosong'),
+});
+
+const pesananService = new PesananService();
+
+export async function POST(req: NextRequest) {
+  try {
+    cekPeran(req, ['Owner', 'Staff', 'Customer']);
+    const body = await req.json();
+    const parsed = cekKeranjangSchema.parse(body);
+
+    const hasil = await pesananService.cekKeranjang(parsed.items);
+
+    return NextResponse.json({
+      status: 'success',
+      data: hasil,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\lacak\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { PengirimanService } from '@/server/services/PengirimanService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const pengirimanService = new PengirimanService();
+
+export async function GET(req: NextRequest) {
+  try {
+    cekPeran(req, ['Owner', 'Staff', 'Customer']);
+    const { searchParams } = new URL(req.url);
+    const resi = searchParams.get('resi') || '';
+
+    const tracking = await pengirimanService.lacakPublik(resi);
+
+    return NextResponse.json({
+      status: 'success',
+      data: tracking,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\metode-pembayaran\route.ts ===
+import { NextResponse } from 'next/server';
+import { prisma } from '@/server/db';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+export async function GET() {
+  try {
+    const daftarMetode = await prisma.metodePembayaran.findMany({
+      where: { Status_Aktif: true },
+      select: {
+        Id_Metode: true,
+        Nama_Metode: true,
+        Jenis_Metode: true,
+        Deskripsi: true,
+      },
+      orderBy: { Id_Metode: 'asc' },
+    });
+
+    const uniqueMetode: typeof daftarMetode = [];
+    const seenNames = new Set<string>();
+    for (const m of daftarMetode) {
+      const normalized = m.Nama_Metode.trim().toLowerCase();
+      if (!seenNames.has(normalized)) {
+        seenNames.add(normalized);
+        uniqueMetode.push(m);
+      }
+    }
+
+    return NextResponse.json({ status: 'success', data: uniqueMetode });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\pesanan\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { PesananService } from '@/server/services/PesananService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const buatPesananSchema = z.object({
+  items: z.array(
+    z.object({
+      idVarian: z.number().int().positive(),
+      qty: z.number().int().positive(),
+    })
+  ).min(1, 'Daftar item tidak boleh kosong'),
+  metode: z.enum(['AmbilDiToko', 'Kirim']),
+  metodePembayaran: z.string().max(100).optional(),
+  namaPenerima: z.string().optional(),
+  telepon: z.string().optional(),
+  alamat: z.string().optional(),
+  kota: z.string().optional(),
+  catatan: z.string().max(500).optional(),
+});
+
+const pesananService = new PesananService();
+
+export async function GET(req: NextRequest) {
+  try {
+    const sesi = cekPeran(req, ['Owner', 'Staff', 'Customer']);
+    const hasil = await pesananService.daftarPesananPengguna(sesi.id);
+    return NextResponse.json({
+      status: 'success',
+      data: hasil,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const sesi = cekPeran(req, ['Owner', 'Staff', 'Customer']);
+    const rawBody = await req.json();
+
+    // Normalisasi payload agar fleksibel
+    const body: any = { ...rawBody };
+    if (body.jenisPesanan && !body.metode) {
+      body.metode = body.jenisPesanan === 'Kirim' ? 'Kirim' : 'AmbilDiToko';
+    }
+    if (body.metode === 'Ambil di toko') {
+      body.metode = 'AmbilDiToko';
+    }
+    if (Array.isArray(body.items)) {
+      body.items = body.items.map((i: any) => ({
+        idVarian: Number(i.idVarian || i.idProduk),
+        qty: Number(i.qty || i.kuantitas || 1),
+      }));
+    }
+    if (body.teleponPenerima && !body.telepon) {
+      body.telepon = body.teleponPenerima;
+    }
+    if (body.alamatTujuan && !body.alamat) {
+      body.alamat = body.alamatTujuan;
+    }
+    if (body.kotaTujuan && !body.kota) {
+      body.kota = body.kotaTujuan;
+    }
+
+    const parsed = buatPesananSchema.parse(body);
+
+    const hasil = await pesananService.buatPesanan({
+      ...parsed,
+      idPengguna: sesi.id,
+    });
+
+    return NextResponse.json(
+      {
+        status: 'success',
+        pesan: 'Pesanan berhasil dibuat',
+        data: hasil,
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\pesanan\[id]\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { PesananService } from '@/server/services/PesananService';
+import { cekPeran } from '@/server/http/authMiddleware';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const pesananService = new PesananService();
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const sesi = cekPeran(req, ['Owner', 'Staff', 'Customer']);
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+    const ringkasan = await pesananService.ambilRingkasan(id, sesi);
+
+    return NextResponse.json({
+      status: 'success',
+      data: ringkasan,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\produk\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { ProdukService } from '@/server/services/ProdukService';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const produkService = new ProdukService();
+
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const q = searchParams.get('q') || '';
+    const kategori = searchParams.get('kategori') || '';
+    const halaman = parseInt(searchParams.get('halaman') || '1', 10);
+    const limit = parseInt(searchParams.get('limit') || '15', 10);
+    const favorit = searchParams.get('favorit') === 'true' || searchParams.get('terlaris') === 'true';
+    const urutkan = (searchParams.get('urutkan') || (favorit ? 'terlaris' : '')) as any;
+
+    const hasil = await produkService.ambilKatalog({
+      cari: q,
+      kategori,
+      halaman,
+      limit,
+      favorit,
+      urutkan,
+    });
+
+    return NextResponse.json({
+      status: 'success',
+      data: hasil,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\produk\[id]\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { ProdukService } from '@/server/services/ProdukService';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const produkService = new ProdukService();
+
+export async function GET(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id: idStr } = await params;
+    const id = parseInt(idStr, 10);
+    const detail = await produkService.ambilDetail(id);
+
+    return NextResponse.json({
+      status: 'success',
+      data: detail,
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\profil\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { ambilSesi } from '@/server/http/authMiddleware';
+import { ambilIpKlien } from '@/server/http/requestMeta';
+import { PenggunaRepository } from '@/server/repositories/PenggunaRepository';
+import { AuthService } from '@/server/services/AuthService';
+import { KonflikError, TidakDitemukanError } from '@/server/errors/AppError';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const penggunaRepo = new PenggunaRepository();
+const authService = new AuthService();
+
+const updateProfilSchema = z.object({
+  namaLengkap: z.string().min(2, 'Nama minimal 2 karakter').max(100),
+  noTelp: z.string().min(8, 'Nomor telepon minimal 8 digit').max(20),
+  email: z.string().email('Format email tidak valid').max(100),
+  passwordBaru: z.string().min(6, 'Password minimal 6 karakter').max(100).optional().or(z.literal('')),
+  kodeOtp: z.string().optional().or(z.literal('')),
+});
+
+export async function GET(req: NextRequest) {
+  try {
+    const sesi = ambilSesi(req);
+    const pengguna = await penggunaRepo.cariBerdasarkanId(sesi.id);
+    if (!pengguna) {
+      throw new TidakDitemukanError('ERR-USR-01', 'Akun pengguna tidak ditemukan');
+    }
+
+    return NextResponse.json({
+      status: 'success',
+      data: {
+        id: pengguna.Id_Pengguna,
+        namaLengkap: pengguna.Nama_Pengguna,
+        username: pengguna.Username,
+        email: pengguna.Email,
+        noTelp: pengguna.No_Telp || '',
+        peran: sesi.peran,
+      },
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+export async function PUT(req: NextRequest) {
+  try {
+    const sesi = ambilSesi(req);
+    const body = await req.json();
+    const parsed = updateProfilSchema.parse(body);
+
+    const emailClean = parsed.email.trim().toLowerCase();
+    const existingEmail = await penggunaRepo.cariBerdasarkanEmail(emailClean);
+    if (existingEmail && existingEmail.Id_Pengguna !== sesi.id) {
+      throw new KonflikError('ERR-AUTH-04', 'Email sudah digunakan oleh akun lain');
+    }
+
+    const penggunaSaatIni = await penggunaRepo.cariBerdasarkanId(sesi.id);
+    if (!penggunaSaatIni) {
+      throw new TidakDitemukanError('ERR-USR-01', 'Akun pengguna tidak ditemukan');
+    }
+
+    // Jika mengubah kata sandi, wajib konfirmasi kode OTP dari email akun masing-masing
+    if (parsed.passwordBaru && parsed.passwordBaru.trim().length > 0) {
+      const challengeToken = req.cookies.get('pwd_otp_token')?.value || '';
+      const ip = ambilIpKlien(req);
+      await authService.verifikasiDanUbahPassword(
+        {
+          challengeToken,
+          kodeOtp: parsed.kodeOtp || '',
+          email: penggunaSaatIni.Email,
+          passwordBaru: parsed.passwordBaru.trim(),
+          expectedUserId: sesi.id,
+        },
+        ip
+      );
+    }
+
+    const updated = await penggunaRepo.perbaruiProfil(sesi.id, {
+      nama: parsed.namaLengkap.trim(),
+      noTelp: parsed.noTelp.trim(),
+      email: emailClean,
+    });
+
+    const res = NextResponse.json({
+      status: 'success',
+      pesan: 'Profil berhasil diperbarui',
+      data: {
+        id: updated.Id_Pengguna,
+        namaLengkap: updated.Nama_Pengguna,
+        username: updated.Username,
+        email: updated.Email,
+        noTelp: updated.No_Telp || '',
+        peran: sesi.peran,
+      },
+    });
+    if (parsed.passwordBaru && parsed.passwordBaru.trim().length > 0) {
+      res.cookies.delete('pwd_otp_token');
+    }
+    return res;
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\profil\ubah-password\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { ambilSesi } from '@/server/http/authMiddleware';
+import { ambilIpKlien } from '@/server/http/requestMeta';
+import { AuthService } from '@/server/services/AuthService';
+import { ValidasiError } from '@/server/errors/AppError';
+import { tanganiGalat } from '@/server/http/tanganiGalat';
+
+const ubahPasswordSchema = z.object({
+  passwordLama: z.string().min(1, 'Kata sandi lama wajib diisi'),
+  passwordBaru: z.string().min(6, 'Kata sandi baru minimal 6 karakter').max(100),
+  konfirmasiPassword: z.string().min(6, 'Konfirmasi kata sandi minimal 6 karakter').max(100),
+});
+
+const authService = new AuthService();
+
+export async function POST(req: NextRequest) {
+  try {
+    const sesi = ambilSesi(req);
+    const body = await req.json();
+    const parsed = ubahPasswordSchema.parse(body);
+
+    if (parsed.passwordBaru.trim() !== parsed.konfirmasiPassword.trim()) {
+      throw new ValidasiError(
+        'ERR-AUTH-02',
+        'Kata sandi baru dan konfirmasi kata sandi tidak cocok'
+      );
+    }
+
+    const ip = ambilIpKlien(req);
+    await authService.ubahPasswordDenganSandiLama(
+      {
+        userId: sesi.id,
+        passwordLama: parsed.passwordLama,
+        passwordBaru: parsed.passwordBaru,
+      },
+      ip
+    );
+
+    return NextResponse.json({
+      status: 'success',
+      pesan: 'Kata sandi berhasil diperbarui.',
+    });
+  } catch (error) {
+    return tanganiGalat(error);
+  }
+}
+
+=== C:\fatheasaa.uns\Project Final RSI\project_roti_shbt\src\app\api\uploads\[filename]\route.ts ===
+import { NextRequest, NextResponse } from 'next/server';
+import { readFile } from 'fs/promises';
+import path from 'path';
+
+const MIME_BY_EXT: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+};
+
+export async function GET(
+  _req: NextRequest,
+  { params }: { params: Promise<{ filename: string }> }
+) {
+  try {
+    const { filename } = await params;
+    const safeName = path.basename(filename || '');
+
+    if (!safeName || safeName === '.' || safeName === '..') {
+      return NextResponse.json({ status: 'error', pesan: 'Nama file tidak valid' }, { status: 400 });
+    }
+
+    const filePath = path.join(process.cwd(), 'public', 'uploads', safeName);
+    const fileBuffer = await readFile(filePath);
+    const ext = path.extname(safeName).toLowerCase();
+    const contentType = MIME_BY_EXT[ext] || 'application/octet-stream';
+
+    return new NextResponse(fileBuffer, {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Cache-Control': 'public, max-age=86400',
+      },
+    });
+  } catch {
+    return NextResponse.json({ status: 'error', pesan: 'Gambar tidak ditemukan' }, { status: 404 });
+  }
+}

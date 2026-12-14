@@ -23,22 +23,41 @@ export async function GET(req: NextRequest) {
       namaPelanggan: p.Pelanggan?.Nama_Pelanggan ?? 'Umum',
       telepon: p.Pelanggan?.No_Telp,
       status: p.Status_Pesanan,
-      totalPesanan: Number(p.Total_Pesanan),
-      totalEstimasi: Number(p.Total_Pesanan),
+      totalPesanan: Number(
+        p.Penjualan[0]?.Status_Penjualan === 'Lunas'
+          ? p.Penjualan[0].Subtotal
+          : p.Total_Pesanan
+      ),
+      totalEstimasi: Number(
+        p.Penjualan[0]?.Status_Penjualan === 'Lunas'
+          ? p.Penjualan[0].Subtotal
+          : p.Total_Pesanan
+      ),
       biayaPengiriman: Number(p.Biaya_Pengiriman),
       jenisPesanan: p.Alamat || Number(p.Biaya_Pengiriman) > 0 ? 'Kirim' : 'Ambil di toko',
       namaPenerima: p.Nama_Penerima,
       alamat: p.Alamat,
       kota: p.Kota_Pengiriman,
       catatan: p.Catatan_Pesanan,
-      items: p.DetailPesanan.map((d) => ({
-        idVarian: d.Id_Varian,
-        namaProduk: d.VarianProduk.Produk.Nama_Produk,
-        jumlah: d.Jumlah_Pesanan,
-        kuantitas: d.Jumlah_Pesanan,
-        hargaSatuan: Number(d.Harga_Satuan),
-        subtotal: Number(d.Jumlah_Pesanan) * Number(d.Harga_Satuan),
-      })),
+      items:
+        p.Penjualan[0]?.Status_Penjualan === 'Lunas'
+          ? p.Penjualan[0].DetailPenjualan.map((d) => ({
+              idVarian: d.Id_Varian,
+              namaProduk: d.VarianProduk.Produk.Nama_Produk,
+              jumlah: d.Jumlah_Item,
+              kuantitas: d.Jumlah_Item,
+              hargaSatuan: Number(d.Harga_Satuan),
+              subtotal:
+                Number(d.Jumlah_Item) * Number(d.Harga_Satuan) - Number(d.Diskon_Item || 0),
+            }))
+          : p.DetailPesanan.map((d) => ({
+              idVarian: d.Id_Varian,
+              namaProduk: d.VarianProduk.Produk.Nama_Produk,
+              jumlah: d.Jumlah_Pesanan,
+              kuantitas: d.Jumlah_Pesanan,
+              hargaSatuan: Number(d.Harga_Satuan),
+              subtotal: Number(d.Jumlah_Pesanan) * Number(d.Harga_Satuan),
+            })),
     }));
 
     return NextResponse.json({

@@ -28,6 +28,19 @@ export class PesananRepository {
             },
           },
         },
+        Penjualan: {
+          orderBy: { Id_Penjualan: 'desc' },
+          take: 1,
+          include: {
+            DetailPenjualan: {
+              include: {
+                VarianProduk: {
+                  include: { Produk: true },
+                },
+              },
+            },
+          },
+        },
       },
     });
   }
@@ -55,6 +68,19 @@ export class PesananRepository {
             },
           },
         },
+        Penjualan: {
+          orderBy: { Id_Penjualan: 'desc' },
+          take: 1,
+          include: {
+            DetailPenjualan: {
+              include: {
+                VarianProduk: {
+                  include: { Produk: true },
+                },
+              },
+            },
+          },
+        },
       },
     });
   }
@@ -66,6 +92,7 @@ export class PesananRepository {
       include: {
         Pelanggan: true,
         Pengiriman: {
+          where: { Status_Pengiriman: { not: 'Dibatalkan' } },
           orderBy: { Id_Pengiriman: 'desc' },
           take: 1,
         },
@@ -73,6 +100,21 @@ export class PesananRepository {
           include: {
             VarianProduk: {
               include: { Produk: true },
+            },
+          },
+        },
+        Penjualan: {
+          orderBy: { Id_Penjualan: 'desc' },
+          take: 1,
+          include: {
+            DetailPenjualan: {
+              include: {
+                VarianProduk: {
+                  include: {
+                    Produk: true,
+                  },
+                },
+              },
             },
           },
         },
@@ -137,4 +179,5 @@ export class PesananRepository {
       },
     });
   }
+
 }
