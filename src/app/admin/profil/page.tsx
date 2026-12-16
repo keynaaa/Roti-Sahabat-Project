@@ -29,7 +29,7 @@ export default function ProfilTokoPage() {
   const [loading, setLoading] = useState(false);
 
   const { data: profilData, isLoading, mutate } = useSWR<any>(
-    user ? '/api/admin/profil-toko' : null,
+    '/api/admin/profil-toko',
     fetcher
   );
 
@@ -92,7 +92,7 @@ export default function ProfilTokoPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div>
-        <h1 className="text-3xl font-black italic text-primary">Informasi &amp; Profil Toko</h1>
+        <h1 className="text-3xl font-black italic text-primary">Informasi & Profil Toko</h1>
         <p className="text-sm text-neutral-muted">
           Identitas resmi toko, alamat operasional, dan nomor kontak Roti Sahabat.
         </p>
@@ -263,7 +263,7 @@ export default function ProfilTokoPage() {
                 </div>
               ) : (
                 <div className="pt-4 text-right text-xs text-neutral-muted italic">
-                  * Hanya Owner yang dapat menyimpan perubahan informasi toko.
+                  Hanya Owner yang dapat menyimpan perubahan informasi toko.
                 </div>
               )}
             </form>

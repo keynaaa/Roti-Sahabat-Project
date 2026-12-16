@@ -3,23 +3,20 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import useSWR from 'swr';
-import Image from 'next/image';
 import {
   Search,
   Plus,
   Minus,
   Trash2,
-  Printer,
-  CheckCircle2,
   Truck,
   Store,
-  Eye,
+  UploadCloud,
+  Loader2,
+  X,
   ExternalLink,
-  Upload,
 } from 'lucide-react';
 import { fetcher, apiRequest, uploadGambar } from '@/lib/api';
-import { formatRupiah, hanyaAngka, isPembayaranTunai } from '@/lib/utils';
-import { Button } from '@/components/ui/Button';
+import { formatRupiah, hanyaAngka } from '@/lib/utils';
 import { Modal } from '@/components/ui/Modal';
 import { StickyErrorBanner } from '@/components/ui/StickyErrorBanner';
 import { StrukTransaksi } from '@/components/kasir/StrukTransaksi';
@@ -81,6 +78,10 @@ function KasirPOSContent() {
   // Pembayaran
   const [idMetode, setIdMetode] = useState<number>(3);
   const [nominalBayar, setNominalBayar] = useState<number | string>('');
+  const [buktiPembayaran, setBuktiPembayaran] = useState<string>('');
+  const [pesanUploadBukti, setPesanUploadBukti] = useState<string>('');
+  const [errorUploadBukti, setErrorUploadBukti] = useState<boolean>(false);
+  const buktiInputRef = useRef<HTMLInputElement | null>(null);
   const sudahSyncMetodeRef = useRef<string | null>(null);
   const errorInputSnapshotRef = useRef<string | null>(null);
 
@@ -210,22 +211,33 @@ function KasirPOSContent() {
     potonganDiskon = Math.round((subtotal * Math.min(100, nilaiDiskon)) / 100);
   }
 
-  const grandTotal = Math.max(0, subtotal - potonganDiskon + (metodeSerah === 'Kirim' ? Number(ongkir) : 0));
+  const grandTotal = Math.max(
+    0,
+    subtotal - potonganDiskon + (metodeSerah === 'Kirim' ? Number(ongkir) : 0)
+  );
   const bayarAngka = Number(nominalBayar) || 0;
   const kembalian = Math.max(0, bayarAngka - grandTotal);
 
-  // Cek apakah metode pembayaran yang dipilih adalah Tunai
+  // Cek apakah metode pembayaran yang dipilih adalah Tunai atau QRIS/Transfer
   const selectedMetode = metodeList?.find(
     (m: any) => Number(m.Id_Metode || m.idMetode) === Number(idMetode)
   );
+  const namaMetodeLower = selectedMetode?.Nama_Metode?.toLowerCase().trim() || '';
   const isTunai = selectedMetode
-    ? isPembayaranTunai(selectedMetode.Nama_Metode) || isPembayaranTunai(selectedMetode.Jenis_Metode)
+    ? namaMetodeLower.includes('tunai') || namaMetodeLower.includes('cash')
     : Number(idMetode) === 1 || Number(idMetode) === 3;
+  const perluBuktiPembayaran = selectedMetode
+    ? namaMetodeLower.includes('qris') ||
+      namaMetodeLower.includes('transfer') ||
+      namaMetodeLower.includes('bank') ||
+      namaMetodeLower.includes('digital')
+    : Number(idMetode) === 2 || Number(idMetode) === 4;
 
   const inputSnapshot = JSON.stringify({
     items: kasirItems.map((i) => `${i.idVarian}:${i.kuantitas}`),
     idMetode,
     nominalBayar: String(nominalBayar),
+    buktiPembayaran: perluBuktiPembayaran ? buktiPembayaran : '',
     metodeSerah,
     teleponPenerima,
     namaPenerima,
@@ -259,6 +271,13 @@ function KasirPOSContent() {
       return;
     }
 
+    if (errorPesan.includes('ERR-PAY-02') || errorPesan.includes('Bukti pembayaran')) {
+      if (!perluBuktiPembayaran || Boolean(buktiPembayaran || buktiBayarUrl)) {
+        setErrorPesan('');
+      }
+      return;
+    }
+
     if (errorPesan.includes('No. WhatsApp penerima')) {
       if (metodeSerah !== 'Kirim' || /^\d{8,20}$/.test(teleponPenerima.trim())) {
         setErrorPesan('');
@@ -278,6 +297,9 @@ function KasirPOSContent() {
     errorPesan,
     kasirItems.length,
     isTunai,
+    perluBuktiPembayaran,
+    buktiPembayaran,
+    buktiBayarUrl,
     bayarAngka,
     grandTotal,
     metodeSerah,
@@ -322,6 +344,72 @@ function KasirPOSContent() {
     }
   };
 
+  const handleUploadBuktiPembayaran = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setErrorUploadBukti(true);
+      setPesanUploadBukti('Harap pilih file gambar (JPG, PNG, atau WEBP)');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorUploadBukti(true);
+      setPesanUploadBukti('Ukuran file maksimal 5 MB');
+      e.target.value = '';
+      return;
+    }
+
+    setUploadingBukti(true);
+    setErrorUploadBukti(false);
+    setPesanUploadBukti('');
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('jenis', 'bukti-pembayaran');
+
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token_auth') : null;
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch('/api/admin/upload', {
+        method: 'POST',
+        headers,
+        body: formData,
+      });
+
+      const json = await res.json();
+      if (res.ok && json.status === 'success') {
+        setBuktiPembayaran(json.data.url);
+        setBuktiBayarUrl(json.data.url);
+        setErrorUploadBukti(false);
+        setPesanUploadBukti('Bukti pembayaran berhasil diunggah!');
+      } else {
+        setErrorUploadBukti(true);
+        setPesanUploadBukti(json.pesan || 'Gagal mengunggah bukti pembayaran');
+      }
+    } catch (err: any) {
+      setErrorUploadBukti(true);
+      setPesanUploadBukti(err.message || 'Gagal terhubung ke server upload');
+    } finally {
+      setUploadingBukti(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleHapusBuktiPembayaran = () => {
+    setBuktiPembayaran('');
+    setBuktiBayarUrl('');
+    setPesanUploadBukti('');
+    setErrorUploadBukti(false);
+    if (buktiInputRef.current) {
+      buktiInputRef.current.value = '';
+    }
+  };
+
   const handleSimpanTransaksi = async () => {
     setErrorPesan('');
     if (kasirItems.length === 0) {
@@ -337,6 +425,20 @@ function KasirPOSContent() {
     // Jika metode tunai
     if (isTunai && bayarAngka < grandTotal) {
       setErrorPesan('Nominal pembayaran tunai kurang dari total tagihan (ERR-KSR-01)!');
+      return;
+    }
+
+    // Jika metode QRIS / Transfer Bank
+    const buktiFinal = buktiPembayaran || buktiBayarUrl || '';
+    if (perluBuktiPembayaran && uploadingBukti) {
+      setErrorPesan('Mohon tunggu hingga proses upload bukti pembayaran selesai.');
+      return;
+    }
+
+    if (perluBuktiPembayaran && !buktiFinal) {
+      setErrorPesan(
+        'Bukti pembayaran wajib diunggah untuk metode pembayaran QRIS atau Transfer Bank (ERR-PAY-02)!'
+      );
       return;
     }
 
@@ -359,7 +461,7 @@ function KasirPOSContent() {
             : 'persen',
         nilaiDiskon: jenisDiskon === 'Tanpa' ? 0 : Number(nilaiDiskon),
         kirim: metodeSerah === 'Kirim',
-        buktiPembayaran: isTunai ? null : (buktiBayarUrl || null),
+        buktiPembayaran: isTunai ? null : buktiFinal || null,
         ...(metodeSerah === 'Kirim'
           ? {
               ongkir: Number(ongkir) || 0,
@@ -394,6 +496,7 @@ function KasirPOSContent() {
           total: grandTotal,
           bayar: isTunai ? Number(bayarAngka) : Number(grandTotal),
           kembali: res.data.kembalian !== undefined ? res.data.kembalian : kembalian,
+          buktiPembayaran: res.data.buktiPembayaran || (perluBuktiPembayaran ? buktiFinal : null),
           waktu: new Date(),
         });
         setStrukModalOpen(true);
@@ -410,6 +513,7 @@ function KasirPOSContent() {
   const handleTransaksiBaru = () => {
     setKasirItems([]);
     setNominalBayar('');
+    handleHapusBuktiPembayaran();
     setNilaiDiskon(0);
     setJenisDiskon('Tanpa');
     setMetodeSerah('Ambil di toko');
@@ -418,7 +522,6 @@ function KasirPOSContent() {
     setAlamatTujuan('');
     setKotaTujuan('Kebumen');
     setOngkir(0);
-    setBuktiBayarUrl('');
     setUploadBuktiError('');
     sudahSyncMetodeRef.current = null;
     setHasilTransaksi(null);
@@ -447,6 +550,7 @@ function KasirPOSContent() {
         : '/api/admin/upload';
       const uploaded = await uploadGambar(endpoint, file);
       setBuktiBayarUrl(uploaded.url);
+      setBuktiPembayaran(uploaded.url);
       if (idPesananParam) {
         await mutatePesanan();
       }
@@ -563,6 +667,7 @@ function KasirPOSContent() {
                   <div className="flex items-center gap-2">
                     <div className="flex items-center bg-white rounded-full border border-tertiary-dark p-0.5">
                       <button
+                        type="button"
                         onClick={() =>
                           setKasirItems(
                             kasirItems
@@ -582,6 +687,7 @@ function KasirPOSContent() {
                         {item.kuantitas}
                       </span>
                       <button
+                        type="button"
                         onClick={() => {
                           if (item.kuantitas < item.stokTersedia) {
                             setKasirItems(
@@ -600,6 +706,7 @@ function KasirPOSContent() {
                     </div>
 
                     <button
+                      type="button"
                       onClick={() =>
                         setKasirItems(
                           kasirItems.filter(
@@ -733,259 +840,20 @@ function KasirPOSContent() {
                 ))}
               </div>
             </div>
-
-            {jenisDiskon !== 'Tanpa' && (
-              <input
-                type="number"
-                placeholder={jenisDiskon === 'Nominal' ? 'Nominal Rp' : 'Persentase % (1-100)'}
-                value={nilaiDiskon || ''}
-                onChange={(e) => setNilaiDiskon(Number(e.target.value))}
-                className="w-full px-3 py-1.5 rounded-xl border border-tertiary-dark text-xs font-bold"
-              />
-            )}
-          </div>
-
-          {/* Metode Pembayaran & Uang Diterima */}
-          <div className="space-y-2 pt-2 border-t border-tertiary-dark">
-            <div className="grid grid-cols-3 gap-1.5">
-              {metodeList?.map((m: any) => {
-                const mId = Number(m.Id_Metode || m.idMetode);
-                return (
-                  <button
-                    key={mId}
-                    type="button"
-                    onClick={() => setIdMetode(mId)}
-                    className={`py-1.5 px-2 rounded-xl text-xs font-bold border transition-all ${
-                      Number(idMetode) === mId
-                        ? 'bg-primary text-white border-primary'
-                        : 'bg-tertiary text-neutral border-tertiary-dark'
-                    }`}
-                  >
-                    {m.Nama_Metode}
-                  </button>
-                );
-              })}
-            </div>
-
-            {!isTunai && (
-              <div className="p-2.5 rounded-xl bg-tertiary/40 border border-tertiary-dark space-y-2 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-neutral">
-                    {buktiBayarUrl ? 'Bukti Bayar Tersedia' : 'Bukti Bayar Non-Tunai (Opsional)'}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    {buktiBayarUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setBuktiBayarModalOpen(true)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold hover:bg-emerald-100 transition-colors"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Lihat</span>
-                      </button>
-                    )}
-                    <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-tertiary-dark text-primary font-bold cursor-pointer hover:bg-tertiary transition-colors">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>
-                        {uploadingBukti
-                          ? 'Mengunggah...'
-                          : buktiBayarUrl
-                          ? 'Ganti'
-                          : 'Upload'}
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,image/gif"
-                        className="hidden"
-                        disabled={uploadingBukti}
-                        onChange={handleUploadBuktiKasir}
-                      />
-                    </label>
-                  </div>
-                </div>
-                {uploadBuktiError && (
-                  <p className="text-[11px] text-rose-600 font-medium">{uploadBuktiError}</p>
-                )}
-              </div>
-            )}
-
-            {isTunai && (
-              <div className="space-y-1.5 pt-1">
-                <div className="flex justify-between items-center">
-                  <label className="text-[11px] font-bold text-neutral block">
-                    Uang Tunai Diterima (Rp) *
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setNominalBayar(grandTotal)}
-                    className="text-[10px] font-bold text-primary hover:underline"
-                  >
-                    Uang Pas ({formatRupiah(grandTotal)})
-                  </button>
-                </div>
-                <input
-                  type="number"
-                  placeholder="Contoh: 50000"
-                  value={nominalBayar}
-                  onChange={(e) => setNominalBayar(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-tertiary-dark text-sm font-black text-neutral"
-                />
-                {/* Tombol Pecahan Cepat */}
-                <div className="flex flex-wrap gap-1">
-                  {[20000, 50000, 100000].map((nominal) => (
-                    <button
-                      key={nominal}
-                      type="button"
-                      onClick={() => setNominalBayar(nominal)}
-                      className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-tertiary text-neutral hover:bg-tertiary-dark"
-                    >
-                      {formatRupiah(nominal)}
-                    </button>
-                  ))}
-                </div>
-                {bayarAngka > 0 && (
-                  <div className="flex justify-between items-center pt-1 text-xs font-black">
-                    <span className="text-neutral-muted">Kembalian:</span>
-                    <span
-                      className={
-                        kembalian > 0 ? 'text-emerald-600 text-sm' : 'text-neutral'
-                      }
-                    >
-                      {formatRupiah(kembalian)}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Total Besar & Simpan Transaksi */}
-          <div className="pt-2 border-t border-tertiary-dark space-y-3">
-            <div className="flex justify-between items-center">
-              <span className="text-xs font-bold text-neutral uppercase">Total Tagihan:</span>
-              <span className="text-2xl font-black italic text-primary">
-                {formatRupiah(grandTotal)}
-              </span>
-            </div>
-
-            <Button
-              variant="primary"
-              size="lg"
-              className="w-full gap-2 shadow-md"
-              disabled={loadingSimpan || kasirItems.length === 0}
-              onClick={handleSimpanTransaksi}
-            >
-              <span>{loadingSimpan ? 'Menyimpan Transaksi...' : 'Simpan Transaksi (Lunas)'}</span>
-            </Button>
           </div>
         </div>
       </div>
 
-      {/* Modal Cetak Struk Setelah Transaksi Sukses sesuai PRD SCR-09 */}
+      {/* Modal Struk & Bukti Pembayaran (tetap tersedia jika dipanggil) */}
       <Modal
         isOpen={strukModalOpen}
         onClose={handleTransaksiBaru}
-        title="Transaksi Berhasil Disimpan"
+        title="Struk Transaksi"
       >
-        <div className="space-y-4">
-          {/* Header Ikon Berhasil */}
-          <div className="text-center space-y-1">
-            <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center shadow-sm">
-              <CheckCircle2 className="w-8 h-8" />
-            </div>
-            <h4 className="font-black italic text-primary text-xl">Pembayaran Diterima</h4>
-            <p className="text-xs text-neutral-muted">
-              Kode Transaksi:{' '}
-              <strong className="text-primary font-bold">
-                {hasilTransaksi?.kodePenjualan || hasilTransaksi?.nomorPenjualan}
-              </strong>
-            </p>
-          </div>
-
-          {/* Struk Teks Kasir Sesuai Gambar */}
-          <StrukTransaksi
-            nomorTransaksi={hasilTransaksi?.kodePenjualan || hasilTransaksi?.nomorPenjualan || '-'}
-            waktuTransaksi={hasilTransaksi?.waktu || new Date()}
-            metodePembayaran={hasilTransaksi?.namaMetode || 'Tunai'}
-            items={hasilTransaksi?.items || []}
-            jumlahPembelian={hasilTransaksi?.jumlahBeli}
-            diskon={hasilTransaksi?.diskonRp || 0}
-            bayar={hasilTransaksi?.bayar}
-            totalPembayaran={hasilTransaksi?.total || grandTotal}
-            kembalian={hasilTransaksi?.kembali}
-          />
-
-          {/* Tombol Aksi Cetak & Transaksi Baru */}
-          <div className="flex gap-3 pt-2">
-            <Button
-              variant="outline"
-              size="md"
-              className="flex-1 rounded-full border-2 border-primary text-primary hover:bg-primary/5 font-bold gap-2"
-              onClick={() => window.print()}
-            >
-              <Printer className="w-4 h-4" />
-              <span>Cetak Struk</span>
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              className="flex-1 rounded-full font-bold shadow-md"
-              onClick={handleTransaksiBaru}
-            >
-              Transaksi Baru
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Modal Pratinjau Bukti Bayar Non-Tunai */}
-      <Modal
-        isOpen={buktiBayarModalOpen && !isTunai && !!buktiBayarUrl}
-        onClose={() => setBuktiBayarModalOpen(false)}
-        title={`Bukti Pembayaran ${pesananData?.kodePesanan ? `#${pesananData.kodePesanan}` : 'Kasir'}`}
-      >
-        {buktiBayarUrl && (
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-tertiary-dark bg-tertiary/30 p-3 flex items-center justify-center max-h-[65vh] overflow-auto">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={buktiBayarUrl}
-                alt="Bukti Pembayaran"
-                className="max-h-[60vh] w-auto rounded-xl object-contain"
-              />
-            </div>
-            <div className="flex gap-2">
-              <a
-                href={buktiBayarUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="flex-1"
-              >
-                <Button variant="outline" size="md" className="w-full gap-1.5">
-                  <ExternalLink className="w-4 h-4" />
-                  <span>Buka Gambar Penuh</span>
-                </Button>
-              </a>
-              <Button
-                variant="primary"
-                size="md"
-                className="flex-1"
-                onClick={() => setBuktiBayarModalOpen(false)}
-              >
-                Tutup
-              </Button>
-            </div>
-          </div>
-        )}
+        {hasilTransaksi && <StrukTransaksi data={hasilTransaksi} />}
       </Modal>
     </div>
   );
 }
 
-export default function KasirPOSPage() {
-  return (
-    <React.Suspense fallback={<div className="max-w-7xl mx-auto p-8 text-neutral-muted">Memuat Kasir POS...</div>}>
-      <KasirPOSContent />
-    </React.Suspense>
-  );
-}
+export default KasirPOSContent;
