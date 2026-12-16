@@ -5,7 +5,7 @@ import useSWR from 'swr';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { Store, MapPin, Phone, User, CheckCircle2, AlertCircle, Save, ShieldAlert, Lock } from 'lucide-react';
+import { Store, MapPin, Phone, User, CheckCircle2, AlertCircle, Save, Lock } from 'lucide-react';
 import { fetcher, apiRequest } from '@/lib/api';
 import { hanyaAngka } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -263,7 +263,7 @@ export default function ProfilTokoPage() {
                 </div>
               ) : (
                 <div className="pt-4 text-right text-xs text-neutral-muted italic">
-                  * Hanya Owner yang dapat menyimpan perubahan informasi toko.
+                  Hanya Owner yang dapat menyimpan perubahan informasi toko.
                 </div>
               )}
             </form>

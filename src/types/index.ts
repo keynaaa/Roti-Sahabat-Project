@@ -66,3 +66,23 @@ export interface PengirimanItem {
   tanggalTiba?: string;
   ongkir: number;
 }
+
+export interface UlasanItem {
+  idUlasan: number;
+  idPengguna: number;
+  idProduk: number | null;
+  namaProduk: string | null;
+  fotoProduk: string | null;
+  namaPelanggan: string;
+  rating: number;
+  komentar: string;
+  tanggalDibuat: string | null;
+}
+
+export interface UlasanListResponse {
+  total: number;
+  halaman: number;
+  totalHalaman: number;
+  rataRataRating: number;
+  items: UlasanItem[];
+}

@@ -6,7 +6,13 @@ import {
   lepaskanReservasiKedaluwarsa,
 } from '../repositories/PersediaanRepository';
 import { AuditRepository } from '../repositories/AuditRepository';
-import { ValidasiError, TidakDitemukanError, StokTidakCukupError, OtorisasiError, KonflikError } from '../errors/AppError';
+import {
+  ValidasiError,
+  TidakDitemukanError,
+  StokTidakCukupError,
+  OtorisasiError,
+  KonflikError,
+} from '../errors/AppError';
 import { SerahTerima, KirimKurir, AmbilDiToko } from '../domain/SerahTerima';
 import { SesiPengguna } from './AuthService';
 
@@ -24,7 +30,7 @@ export class PesananService {
 
   async cekKeranjang(items: ItemKeranjangInput[]) {
     if (!items || items.length === 0) {
-      throw new ValidasiError("ERR-ORD-01", "Keranjang kosong");
+      throw new ValidasiError('ERR-ORD-01', 'Keranjang kosong');
     }
 
     await lepaskanReservasiKedaluwarsa();
@@ -81,7 +87,7 @@ export class PesananService {
     catatan?: string;
   }) {
     if (!input.items || input.items.length === 0) {
-      throw new ValidasiError("ERR-ORD-01", "Keranjang pesanan tidak boleh kosong");
+      throw new ValidasiError('ERR-ORD-01', 'Keranjang pesanan tidak boleh kosong');
     }
 
     await lepaskanReservasiKedaluwarsa();
@@ -141,7 +147,7 @@ export class PesananService {
     for (const it of input.items) {
       const persediaan = await this.persediaanRepo.ambilBerdasarkanVarian(it.idVarian);
       if (!persediaan) {
-        throw new TidakDitemukanError("ERR-PRD-02", `Produk #${it.idVarian} tidak ditemukan`);
+        throw new TidakDitemukanError('ERR-PRD-02', `Produk #${it.idVarian} tidak ditemukan`);
       }
       const stokTersedia = Number(persediaan.Stok_Tersedia);
       const nama = persediaan.VarianProduk?.Produk?.Nama_Produk ?? 'Produk';
@@ -236,11 +242,11 @@ export class PesananService {
     await lepaskanReservasiKedaluwarsa();
     const pesanan = await this.pesananRepo.ambilBerdasarkanId(idPesanan);
     if (!pesanan) {
-      throw new TidakDitemukanError("ERR-ORD-02", "Pesanan tidak ditemukan");
+      throw new TidakDitemukanError('ERR-ORD-02', 'Pesanan tidak ditemukan');
     }
 
     if (sesi && sesi.peran.toLowerCase() === 'customer' && pesanan.Id_Pengguna !== sesi.id) {
-      throw new OtorisasiError("ERR-ACC-01", "Anda tidak memiliki izin untuk mengakses pesanan ini");
+      throw new OtorisasiError('ERR-ACC-01', 'Anda tidak memiliki izin untuk mengakses pesanan ini');
     }
 
     const transaksiTerakhir = pesanan.Penjualan[0];
@@ -309,6 +315,7 @@ export class PesananService {
       kota: kotaTujuan,
       catatan: pesanan.Catatan_Pesanan ?? null,
       metodePembayaran,
+      buktiPembayaran: pesanan.Bukti_Pembayaran ?? null,
       batasKonfirmasi: pesanan.Tanggal_Pesanan
         ? new Date(new Date(pesanan.Tanggal_Pesanan).getTime() + DURASI_RESERVASI_MS)
         : null,
@@ -327,11 +334,11 @@ export class PesananService {
   async hapusPesananMasuk(idPesanan: number, pengguna: SesiPengguna) {
     const peranLower = (pengguna.peran || '').toLowerCase();
     if (!peranLower.includes('owner') && !peranLower.includes('super admin')) {
-      throw new OtorisasiError("ERR-ACC-01", "Hanya Owner yang berhak menghapus pesanan masuk");
+      throw new OtorisasiError('ERR-ACC-01', 'Hanya Owner yang berhak menghapus pesanan masuk');
     }
 
     if (!Number.isInteger(idPesanan) || idPesanan <= 0) {
-      throw new ValidasiError("ERR-ORD-02", "ID pesanan tidak valid");
+      throw new ValidasiError('ERR-ORD-02', 'ID pesanan tidak valid');
     }
 
     await lepaskanReservasiKedaluwarsa();
@@ -346,7 +353,7 @@ export class PesananService {
     });
 
     if (!pesanan) {
-      throw new TidakDitemukanError("ERR-ORD-02", "Pesanan tidak ditemukan");
+      throw new TidakDitemukanError('ERR-ORD-02', 'Pesanan tidak ditemukan');
     }
 
     if (
@@ -355,8 +362,8 @@ export class PesananService {
       pesanan.Pengiriman.length > 0
     ) {
       throw new KonflikError(
-        "ERR-ORD-04",
-        "Pesanan yang sudah diproses menjadi transaksi atau pengiriman tidak dapat dihapus"
+        'ERR-ORD-04',
+        'Pesanan yang sudah diproses menjadi transaksi atau pengiriman tidak dapat dihapus'
       );
     }
 

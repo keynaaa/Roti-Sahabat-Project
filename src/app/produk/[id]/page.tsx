@@ -12,6 +12,7 @@ import { ProdukItem } from '@/types';
 import { useCartStore } from '@/store/useCartStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { ProductCard } from '@/components/katalog/ProductCard';
+import { UlasanSection } from '@/components/ulasan/UlasanSection';
 import { Button } from '@/components/ui/Button';
 
 export default function DetailProdukPage() {
@@ -233,6 +234,15 @@ export default function DetailProdukPage() {
             <span>Dijamin Fresh dipanggang setiap hari dengan bahan pilihan.</span>
           </div>
         </div>
+      </div>
+
+      {/* Ulasan Pelanggan untuk Produk Ini */}
+      <div className="border-t border-tertiary-dark pt-12">
+        <UlasanSection
+          idProduk={produk.idProduk}
+          namaProduk={String(produk.namaProduk)}
+          redirectPath={`/produk/${produk.idProduk}`}
+        />
       </div>
 
       {/* Rekomendasi Menu Lainnya */}

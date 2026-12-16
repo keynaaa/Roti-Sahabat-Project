@@ -19,7 +19,6 @@ import {
   X,
   ChevronDown,
   PlusCircle,
-  Settings,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { Button } from '@/components/ui/Button';
@@ -303,8 +302,8 @@ export function AdminNavbar() {
                     >
                       <Store className="w-4 h-4 text-primary" />
                       <div>
-                        <span className="block font-bold">Ubah Profil & Info Toko</span>
-                        <span className="block text-[10px] text-neutral-muted">Alamat, telp & penanggung jawab</span>
+                        <span className="block font-bold">Ubah Profil &amp; Info Toko</span>
+                        <span className="block text-[10px] text-neutral-muted">Alamat, telp &amp; penanggung jawab</span>
                       </div>
                     </Link>
 

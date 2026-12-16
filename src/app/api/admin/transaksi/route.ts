@@ -6,15 +6,17 @@ import { tanganiGalat } from '@/server/http/tanganiGalat';
 
 const simpanTransaksiSchema = z.object({
   idPesanan: z.number().int().positive().nullable().optional(),
-  items: z.array(
-    z.object({
-      idVarian: z.number().int().positive(),
-      qty: z.number().int().positive('Jumlah item harus lebih dari 0'),
-    })
-  ).min(1, 'Daftar item tidak boleh kosong'),
+  items: z
+    .array(
+      z.object({
+        idVarian: z.number().int().positive(),
+        qty: z.number().int().positive('Jumlah item harus lebih dari 0'),
+      })
+    )
+    .min(1, 'Daftar item tidak boleh kosong'),
   idMetodePembayaran: z.number().int().positive(),
   uangDiterima: z.number().min(0).optional(),
-  buktiPembayaran: z.string().trim().max(255).optional().nullable(),
+  buktiPembayaran: z.string().trim().max(255).nullable().optional(),
   tipeDiskon: z.enum(['nominal', 'persen', 'tanpa']).optional(),
   nilaiDiskon: z.number().min(0).optional(),
   kirim: z.boolean().optional(),
@@ -144,7 +146,8 @@ export async function GET(req: NextRequest) {
         harga: Number(d.Harga_Satuan),
         hargaSatuan: Number(d.Harga_Satuan),
         diskonItem: Number(d.Diskon_Item || 0),
-        subtotal: Number(d.Jumlah_Item) * Number(d.Harga_Satuan) - Number(d.Diskon_Item || 0),
+        subtotal:
+          Number(d.Jumlah_Item) * Number(d.Harga_Satuan) - Number(d.Diskon_Item || 0),
       })),
     }));
 

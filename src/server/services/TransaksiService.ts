@@ -133,7 +133,6 @@ export class TransaksiService {
     }
     const metode = MetodePembayaranFactory.dari(metodeKey);
     const hasilBayar = metode.proses(penjualanDomain.total, input.uangDiterima);
-
     // Validasi bukti pembayaran khusus metode QRIS dan Transfer Bank
     const buktiInput = input.buktiPembayaran?.trim() || null;
     if (metode.perluBuktiPembayaran) {

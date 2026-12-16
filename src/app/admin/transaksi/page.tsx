@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import useSWR from 'swr';
-import { Printer, AlertOctagon, Search, Eye, XCircle, RotateCw, Image as ImageIcon, ExternalLink } from 'lucide-react';
+import { Printer, Search, Eye, XCircle, RotateCw, Image as ImageIcon, ExternalLink } from 'lucide-react';
 import { fetcher, apiRequest } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
 import { formatRupiah, formatTanggal } from '@/lib/utils';

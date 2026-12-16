@@ -55,6 +55,11 @@ export function Footer() {
                   Menu Favorit Pilihan
                 </Link>
               </li>
+              <li>
+                <Link href="/ulasan" className="hover:text-white transition-colors">
+                  Ulasan Pelanggan
+                </Link>
+              </li>
               {mounted && user && (
                 <li>
                   <Link href="/lacak" className="hover:text-white transition-colors">
