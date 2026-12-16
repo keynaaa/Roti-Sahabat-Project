@@ -9,6 +9,7 @@ import { AuditRepository } from '../repositories/AuditRepository';
 import { ValidasiError, TidakDitemukanError, StokTidakCukupError, OtorisasiError, KonflikError } from '../errors/AppError';
 import { SerahTerima, KirimKurir, AmbilDiToko } from '../domain/SerahTerima';
 import { SesiPengguna } from './AuthService';
+import { isPembayaranTunai } from '@/lib/utils';
 
 export interface ItemKeranjangInput {
   idVarian: number;
@@ -309,6 +310,7 @@ export class PesananService {
       kota: kotaTujuan,
       catatan: pesanan.Catatan_Pesanan ?? null,
       metodePembayaran,
+      buktiPembayaran: isPembayaranTunai(metodePembayaran) ? null : (pesanan.Bukti_Pembayaran ?? null),
       batasKonfirmasi: pesanan.Tanggal_Pesanan
         ? new Date(new Date(pesanan.Tanggal_Pesanan).getTime() + DURASI_RESERVASI_MS)
         : null,
@@ -402,21 +404,31 @@ export class PesananService {
     await lepaskanReservasiKedaluwarsa();
     const list = await this.pesananRepo.daftarBerdasarkanPengguna(idPengguna);
     return list.map((p) => {
+<<<<<<< HEAD
       const transaksiTerakhir = p.Penjualan[0];
       const transaksiSelesai =
         transaksiTerakhir?.Status_Penjualan === 'Lunas' ? transaksiTerakhir : undefined;
+=======
+      const matchPembayaran = p.Catatan_Pesanan?.match(/Pembayaran:\s*([^|]+)/i);
+      const metodePembayaran = matchPembayaran?.[1]?.trim() || null;
+>>>>>>> fe/migrasi-project-lama
       return {
         idPesanan: p.Id_Pesanan,
         kodePesanan: p.Kode_Pesanan,
         nomorPesanan: p.Kode_Pesanan,
         tanggalPesanan: p.Tanggal_Pesanan,
         status: p.Status_Pesanan,
+<<<<<<< HEAD
         totalPesanan: Number(transaksiSelesai?.Subtotal ?? p.Total_Pesanan),
+=======
+        totalPesanan: Number(p.Total_Pesanan),
+>>>>>>> fe/migrasi-project-lama
         jenisPesanan: p.Alamat || Number(p.Biaya_Pengiriman) > 0 ? 'Kirim' : 'Ambil di toko',
         namaPenerima: p.Nama_Penerima,
         alamat: p.Alamat,
         kota: p.Kota_Pengiriman,
         catatan: p.Catatan_Pesanan,
+<<<<<<< HEAD
         nomorResi: p.Pengiriman?.[0]?.Nomor_Resi ?? null,
         statusPengiriman: p.Pengiriman?.[0]?.Status_Pengiriman ?? null,
         items: transaksiSelesai
@@ -435,6 +447,19 @@ export class PesananService {
               hargaSatuan: Number(d.Harga_Satuan),
               subtotal: Number(d.Jumlah_Pesanan) * Number(d.Harga_Satuan),
             })),
+=======
+        metodePembayaran,
+        buktiPembayaran: isPembayaranTunai(metodePembayaran) ? null : (p.Bukti_Pembayaran ?? null),
+        nomorResi: p.Pengiriman?.[0]?.Nomor_Resi ?? null,
+        statusPengiriman: p.Pengiriman?.[0]?.Status_Pengiriman ?? null,
+        items: p.DetailPesanan.map((d) => ({
+          idVarian: d.Id_Varian,
+          namaProduk: d.VarianProduk.Produk.Nama_Produk,
+          kuantitas: d.Jumlah_Pesanan,
+          hargaSatuan: Number(d.Harga_Satuan),
+          subtotal: Number(d.Jumlah_Pesanan) * Number(d.Harga_Satuan),
+        })),
+>>>>>>> fe/migrasi-project-lama
       };
     });
   }

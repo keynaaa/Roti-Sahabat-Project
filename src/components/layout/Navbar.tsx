@@ -73,6 +73,9 @@ export function Navbar() {
             <Link href="/favorit" className={navItemClass('/favorit')}>
               Favorit
             </Link>
+            <Link href="/ulasan" className={navItemClass('/ulasan')}>
+              Ulasan
+            </Link>
             <Link href="/kontak" className={navItemClass('/kontak')}>
               Kontak
             </Link>
@@ -306,6 +309,13 @@ export function Navbar() {
             onClick={() => setMobileMenuOpen(false)}
           >
             Menu Pilihan
+          </Link>
+          <Link
+            href="/ulasan"
+            className="block px-4 py-2.5 rounded-2xl text-sm font-semibold hover:bg-tertiary"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            Ulasan Pelanggan
           </Link>
           <Link
             href="/kontak"

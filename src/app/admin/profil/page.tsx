@@ -5,7 +5,11 @@ import useSWR from 'swr';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
+<<<<<<< HEAD
 import { Store, MapPin, Phone, User, CheckCircle2, AlertCircle, Save, ShieldAlert, Lock } from 'lucide-react';
+=======
+import { Store, MapPin, Phone, User, CheckCircle2, AlertCircle, Save, Lock } from 'lucide-react';
+>>>>>>> fe/migrasi-project-lama
 import { fetcher, apiRequest } from '@/lib/api';
 import { hanyaAngka } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -29,7 +33,11 @@ export default function ProfilTokoPage() {
   const [loading, setLoading] = useState(false);
 
   const { data: profilData, isLoading, mutate } = useSWR<any>(
+<<<<<<< HEAD
     '/api/admin/profil-toko',
+=======
+    user ? '/api/admin/profil-toko' : null,
+>>>>>>> fe/migrasi-project-lama
     fetcher
   );
 
@@ -92,7 +100,11 @@ export default function ProfilTokoPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div>
+<<<<<<< HEAD
         <h1 className="text-3xl font-black italic text-primary">Informasi & Profil Toko</h1>
+=======
+        <h1 className="text-3xl font-black italic text-primary">Informasi &amp; Profil Toko</h1>
+>>>>>>> fe/migrasi-project-lama
         <p className="text-sm text-neutral-muted">
           Identitas resmi toko, alamat operasional, dan nomor kontak Roti Sahabat.
         </p>

@@ -303,8 +303,8 @@ export function AdminNavbar() {
                     >
                       <Store className="w-4 h-4 text-primary" />
                       <div>
-                        <span className="block font-bold">Ubah Profil & Info Toko</span>
-                        <span className="block text-[10px] text-neutral-muted">Alamat, telp & penanggung jawab</span>
+                        <span className="block font-bold">Ubah Profil &amp; Info Toko</span>
+                        <span className="block text-[10px] text-neutral-muted">Alamat, telp &amp; penanggung jawab</span>
                       </div>
                     </Link>
 
@@ -323,7 +323,10 @@ export function AdminNavbar() {
                 )}
               </div>
             ) : (
+<<<<<<< HEAD
               /* Untuk Staff / Admin Operasional */
+=======
+>>>>>>> fe/migrasi-project-lama
               <Link
                 href="/admin/profil"
                 onClick={closeDropdown}
@@ -459,6 +462,7 @@ export function AdminNavbar() {
             </Link>
           </div>
 
+<<<<<<< HEAD
           <div className="pt-2 border-t border-tertiary-dark">
             <span className="text-[10px] font-extrabold text-neutral-muted uppercase tracking-wider block px-3 mb-1">
               {isOwner ? 'Pengaturan & Laporan Owner' : 'Info Toko'}
@@ -491,6 +495,21 @@ export function AdminNavbar() {
                 </Link>
               </>
             ) : (
+=======
+          {isOwner && (
+            <div className="pt-2 border-t border-tertiary-dark">
+              <span className="text-[10px] font-extrabold text-neutral-muted uppercase tracking-wider block px-3 mb-1">
+                Pengaturan &amp; Laporan Owner
+              </span>
+              <Link
+                href="/admin/laporan"
+                className="flex items-center gap-3 px-3 py-2 rounded-2xl text-xs font-semibold text-neutral hover:bg-tertiary"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <TrendingUp className="w-4 h-4 text-primary" />
+                <span>Laporan Penjualan (Owner)</span>
+              </Link>
+>>>>>>> fe/migrasi-project-lama
               <Link
                 href="/admin/profil"
                 className="flex items-center gap-3 px-3 py-2 rounded-2xl text-xs font-semibold text-neutral hover:bg-tertiary"
@@ -499,8 +518,36 @@ export function AdminNavbar() {
                 <Store className="w-4 h-4 text-primary" />
                 <span>Lihat Profil Toko</span>
               </Link>
+<<<<<<< HEAD
             )}
           </div>
+=======
+              <Link
+                href="/admin/audit-log"
+                className="flex items-center gap-3 px-3 py-2 rounded-2xl text-xs font-semibold text-neutral hover:bg-tertiary"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <ShieldAlert className="w-4 h-4 text-primary" />
+                <span>Audit Log Keamanan</span>
+              </Link>
+            </div>
+          )}
+          {!isOwner && (
+            <div className="pt-2 border-t border-tertiary-dark">
+              <span className="text-[10px] font-extrabold text-neutral-muted uppercase tracking-wider block px-3 mb-1">
+                Info Toko
+              </span>
+              <Link
+                href="/admin/profil"
+                className="flex items-center gap-3 px-3 py-2 rounded-2xl text-xs font-semibold text-neutral hover:bg-tertiary"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <Store className="w-4 h-4 text-primary" />
+                <span>Lihat Profil Toko</span>
+              </Link>
+            </div>
+          )}
+>>>>>>> fe/migrasi-project-lama
 
           <div className="pt-3 border-t border-tertiary-dark flex items-center justify-between">
             <Link
