@@ -132,3 +132,24 @@ BEGIN
     ALTER TABLE dbo.PESANAN ADD Bukti_Pembayaran VARCHAR(255) NULL;
 END;
 GO
+
+-- 12. Pastikan tabel ULASAN mendukung ulasan pelanggan terautentikasi
+IF OBJECT_ID(N'dbo.ULASAN', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ULASAN (
+        Id_Ulasan INT IDENTITY(1,1) PRIMARY KEY,
+        Id_Pengguna INT NOT NULL,
+        Id_Produk INT NULL,
+        Nama_Pelanggan VARCHAR(100) NOT NULL,
+        Rating INT NOT NULL,
+        Komentar VARCHAR(1000) NOT NULL,
+        Tanggal_Dibuat DATETIME2 DEFAULT SYSDATETIME(),
+        Tanggal_Diubah DATETIME2 NULL,
+        CONSTRAINT FK_ULASAN_PENGGUNA FOREIGN KEY (Id_Pengguna) REFERENCES dbo.PENGGUNA(Id_Pengguna),
+        CONSTRAINT FK_ULASAN_PRODUK FOREIGN KEY (Id_Produk) REFERENCES dbo.PRODUK(Id_Produk),
+        CONSTRAINT CK_ULASAN_RATING CHECK (Rating BETWEEN 1 AND 5)
+    );
+    CREATE NONCLUSTERED INDEX IX_ULASAN_Produk ON dbo.ULASAN(Id_Produk);
+    CREATE NONCLUSTERED INDEX IX_ULASAN_Pengguna ON dbo.ULASAN(Id_Pengguna);
+END;
+GO

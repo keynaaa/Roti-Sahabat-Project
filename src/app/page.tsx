@@ -3,9 +3,10 @@
 import React from 'react';
 import Link from 'next/link';
 import useSWR from 'swr';
-import { ArrowRight, Sparkles, Heart, MapPin, Award, Clock, ThumbsUp } from 'lucide-react';
+import { ArrowRight, Sparkles, Heart, MapPin, Award, Clock, ThumbsUp, Star, MessageSquareHeart } from 'lucide-react';
 import { fetcher } from '@/lib/api';
-import { ProdukItem } from '@/types';
+import { formatTanggal } from '@/lib/utils';
+import { ProdukItem, UlasanListResponse } from '@/types';
 import { ProductCard } from '@/components/katalog/ProductCard';
 import { Button } from '@/components/ui/Button';
 
@@ -14,7 +15,12 @@ export default function HomePage() {
     refreshInterval: 5000,
   });
 
+  const { data: ulasanData } = useSWR<UlasanListResponse>('/api/ulasan?limit=3', fetcher, {
+    refreshInterval: 10000,
+  });
+
   const produkList: ProdukItem[] = Array.isArray(rawData) ? rawData : rawData?.items || [];
+  const ulasanPreview = ulasanData?.items || [];
 
   const categories = [
     { nama: 'Roti', icon: '🍞', deskripsi: 'Roti manis, tawar, sobek, & isi' },
@@ -163,6 +169,99 @@ export default function HomePage() {
             </div>
           </div>
         </div>
+      </section>
+
+      {/* Ulasan Pelanggan Terbaru */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-tertiary text-primary text-xs font-bold mb-2">
+              <MessageSquareHeart className="w-3.5 h-3.5 text-primary" />
+              <span>Kata Pelanggan Kami</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-black italic text-primary">
+              Ulasan Pelanggan Setia
+            </h2>
+          </div>
+          <Link href="/ulasan" className="text-sm font-bold text-primary hover:underline flex items-center gap-1">
+            <span>Tulis &amp; Lihat Semua Ulasan</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+
+        {ulasanPreview.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+            {ulasanPreview.map((u) => (
+              <div
+                key={u.idUlasan}
+                className="p-6 rounded-3xl bg-white border border-tertiary-dark shadow-sm flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-full bg-primary text-white font-black text-sm flex items-center justify-center shrink-0">
+                        {(u.namaPelanggan || 'P').trim().charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="font-bold text-sm text-neutral line-clamp-1">
+                          {u.namaPelanggan}
+                        </p>
+                        {u.tanggalDibuat && (
+                          <p className="text-[11px] text-neutral-muted">
+                            {formatTanggal(u.tanggalDibuat)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="inline-flex items-center gap-0.5 shrink-0">
+                      {[1, 2, 3, 4, 5].map((b) => (
+                        <Star
+                          key={b}
+                          className={`w-3.5 h-3.5 ${
+                            b <= u.rating
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'fill-tertiary text-tertiary-dark'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-sm text-neutral/85 leading-relaxed line-clamp-4">
+                    &ldquo;{u.komentar}&rdquo;
+                  </p>
+                </div>
+
+                {u.namaProduk && u.idProduk ? (
+                  <Link
+                    href={`/produk/${u.idProduk}`}
+                    className="text-xs font-bold text-primary hover:underline"
+                  >
+                    🍞 {u.namaProduk}
+                  </Link>
+                ) : (
+                  <span className="text-xs font-semibold text-neutral-muted">
+                    🏪 Ulasan Toko Roti Sahabat
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="p-8 rounded-3xl bg-tertiary border border-tertiary-dark flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="space-y-1 text-center sm:text-left">
+              <h3 className="font-bold text-primary text-lg">Bagikan Pengalaman Anda!</h3>
+              <p className="text-xs text-neutral-muted">
+                Sudah mencoba roti dan kue kami? Masuk sebagai pelanggan dan tulis ulasan pertama Anda.
+              </p>
+            </div>
+            <Link href="/ulasan">
+              <Button variant="primary" size="md" className="gap-2 shrink-0">
+                <span>Tulis Ulasan</span>
+                <ArrowRight className="w-4 h-4" />
+              </Button>
+            </Link>
+          </div>
+        )}
       </section>
 
       {/* Lokasi Toko Singkat */}

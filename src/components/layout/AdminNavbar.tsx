@@ -263,7 +263,7 @@ export function AdminNavbar() {
                   type="button"
                   onClick={() => toggleDropdown('owner')}
                   className={`flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold transition-all ${
-                    isActiveGroup(['/admin/laporan', '/admin/audit-log']) /* , '/admin/profil' */
+                    isActiveGroup(['/admin/laporan', '/admin/audit-log', '/admin/profil'])
                       ? 'bg-primary text-white shadow-sm'
                       : openDropdown === 'owner'
                       ? 'bg-tertiary text-primary'
@@ -296,7 +296,6 @@ export function AdminNavbar() {
                       </div>
                     </Link>
 
-                    {/* Profil Toko dinonaktifkan sementara
                     <Link
                       href="/admin/profil"
                       onClick={closeDropdown}
@@ -304,11 +303,10 @@ export function AdminNavbar() {
                     >
                       <Store className="w-4 h-4 text-primary" />
                       <div>
-                        <span className="block font-bold">Ubah Profil & Info Toko</span>
-                        <span className="block text-[10px] text-neutral-muted">Alamat, telp & penanggung jawab</span>
+                        <span className="block font-bold">Ubah Profil &amp; Info Toko</span>
+                        <span className="block text-[10px] text-neutral-muted">Alamat, telp &amp; penanggung jawab</span>
                       </div>
                     </Link>
-                    */}
 
                     <Link
                       href="/admin/audit-log"
@@ -324,7 +322,7 @@ export function AdminNavbar() {
                   </div>
                 )}
               </div>
-            ) : null /* Menu Info Toko untuk Staff dinonaktifkan sementara:
+            ) : (
               <Link
                 href="/admin/profil"
                 onClick={closeDropdown}
@@ -337,7 +335,7 @@ export function AdminNavbar() {
                 <Store className="w-4 h-4" />
                 <span>Info Toko</span>
               </Link>
-            */}
+            )}
           </nav>
 
           {/* Profil Akun, Katalog Publik, Logout */}
@@ -473,7 +471,6 @@ export function AdminNavbar() {
                 <TrendingUp className="w-4 h-4 text-primary" />
                 <span>Laporan Penjualan (Owner)</span>
               </Link>
-              {/* Profil Toko dinonaktifkan sementara
               <Link
                 href="/admin/profil"
                 className="flex items-center gap-3 px-3 py-2 rounded-2xl text-xs font-semibold text-neutral hover:bg-tertiary"
@@ -482,7 +479,6 @@ export function AdminNavbar() {
                 <Store className="w-4 h-4 text-primary" />
                 <span>Ubah Profil Toko</span>
               </Link>
-              */}
               <Link
                 href="/admin/audit-log"
                 className="flex items-center gap-3 px-3 py-2 rounded-2xl text-xs font-semibold text-neutral hover:bg-tertiary"
@@ -493,21 +489,21 @@ export function AdminNavbar() {
               </Link>
             </div>
           )}
-          {/* Menu Info Toko mobile untuk Staff dinonaktifkan sementara:
-          <div className="pt-2 border-t border-tertiary-dark">
-            <span className="text-[10px] font-extrabold text-neutral-muted uppercase tracking-wider block px-3 mb-1">
-              Info Toko
-            </span>
-            <Link
-              href="/admin/profil"
-              className="flex items-center gap-3 px-3 py-2 rounded-2xl text-xs font-semibold text-neutral hover:bg-tertiary"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              <Store className="w-4 h-4 text-primary" />
-              <span>Lihat Profil Toko</span>
-            </Link>
-          </div>
-          */}
+          {!isOwner && (
+            <div className="pt-2 border-t border-tertiary-dark">
+              <span className="text-[10px] font-extrabold text-neutral-muted uppercase tracking-wider block px-3 mb-1">
+                Info Toko
+              </span>
+              <Link
+                href="/admin/profil"
+                className="flex items-center gap-3 px-3 py-2 rounded-2xl text-xs font-semibold text-neutral hover:bg-tertiary"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <Store className="w-4 h-4 text-primary" />
+                <span>Lihat Profil Toko</span>
+              </Link>
+            </div>
+          )}
 
           <div className="pt-3 border-t border-tertiary-dark flex items-center justify-between">
             <Link
