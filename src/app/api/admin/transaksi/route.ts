@@ -3,19 +3,20 @@ import { z } from 'zod';
 import { TransaksiService } from '@/server/services/TransaksiService';
 import { cekPeran } from '@/server/http/authMiddleware';
 import { tanganiGalat } from '@/server/http/tanganiGalat';
-import { isPembayaranTunai } from '@/lib/utils';
 
 const simpanTransaksiSchema = z.object({
   idPesanan: z.number().int().positive().nullable().optional(),
-  items: z.array(
-    z.object({
-      idVarian: z.number().int().positive(),
-      qty: z.number().int().positive('Jumlah item harus lebih dari 0'),
-    })
-  ).min(1, 'Daftar item tidak boleh kosong'),
+  items: z
+    .array(
+      z.object({
+        idVarian: z.number().int().positive(),
+        qty: z.number().int().positive('Jumlah item harus lebih dari 0'),
+      })
+    )
+    .min(1, 'Daftar item tidak boleh kosong'),
   idMetodePembayaran: z.number().int().positive(),
   uangDiterima: z.number().min(0).optional(),
-  buktiPembayaran: z.string().trim().max(255).optional().nullable(),
+  buktiPembayaran: z.string().trim().max(255).nullable().optional(),
   tipeDiskon: z.enum(['nominal', 'persen', 'tanpa']).optional(),
   nilaiDiskon: z.number().min(0).optional(),
   kirim: z.boolean().optional(),
@@ -30,7 +31,6 @@ const simpanTransaksiSchema = z.object({
     .or(z.literal('')),
   alamatPenerima: z.string().optional(),
   kotaPenerima: z.string().optional(),
-  buktiPembayaran: z.string().max(255).nullable().optional(),
 });
 
 const transaksiService = new TransaksiService();
@@ -135,13 +135,7 @@ export async function GET(req: NextRequest) {
       statusPenjualan: p.Status_Penjualan,
       metode: p.Pembayaran?.[0]?.MetodePembayaran?.Nama_Metode ?? 'Tunai',
       metodePembayaran: p.Pembayaran?.[0]?.MetodePembayaran?.Nama_Metode ?? 'Tunai',
-<<<<<<< HEAD
       buktiPembayaran: p.Pembayaran?.[0]?.Bukti_Pembayaran ?? null,
-=======
-      buktiPembayaran: isPembayaranTunai(p.Pembayaran?.[0]?.MetodePembayaran?.Nama_Metode ?? 'Tunai')
-        ? null
-        : (p.Pembayaran?.[0]?.Bukti_Pembayaran ?? p.Pesanan?.Bukti_Pembayaran ?? null),
->>>>>>> fe/migrasi-project-lama
       keterangan: p.Keterangan,
       itemCount: p.DetailPenjualan.length,
       items: p.DetailPenjualan.map((d) => ({
@@ -152,7 +146,8 @@ export async function GET(req: NextRequest) {
         harga: Number(d.Harga_Satuan),
         hargaSatuan: Number(d.Harga_Satuan),
         diskonItem: Number(d.Diskon_Item || 0),
-        subtotal: Number(d.Jumlah_Item) * Number(d.Harga_Satuan) - Number(d.Diskon_Item || 0),
+        subtotal:
+          Number(d.Jumlah_Item) * Number(d.Harga_Satuan) - Number(d.Diskon_Item || 0),
       })),
     }));
 
